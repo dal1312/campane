@@ -1,0 +1,8 @@
+node_modules
+.vercel
+screenshots
+artifacts
+*.zip
+.grok/preview.log
+.grok/preview.pid
+.grok/og-pending
