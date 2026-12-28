@@ -16,3 +16,4 @@ dev.log
 _lan.ps1
 dist
 .output
+dist-static
