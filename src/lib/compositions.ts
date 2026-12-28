@@ -1,14 +1,34 @@
 import type { BowlId } from "@/lib/bowls";
+import { isSong, makeSong, type SongId } from "./songs.ts";
 
-export type PathId = "riposo" | "respiro" | "concentrazione" | "parametrica";
+export type PathId = "riposo" | "respiro" | "concentrazione" | "parametrica" | SongId;
 export type CompositionEvent = { at: number; id: BowlId; level: number };
 
 const IDS: BowlId[] = ["ultabati", "jambati", "lingam", "thadobati", "manipuri", "mani", "naga"];
-const PROFILES: Record<Exclude<PathId, "parametrica">, { interval: number; order: number[] }> = {
-  riposo: { interval: 15000, order: [0, 1, 0, 2, 1, 3, 0, 2, 4, 1, 3, 0] },
-  respiro: { interval: 9000, order: [3, 1, 3, 2, 4, 3, 1, 5, 3, 2, 6, 3] },
-  concentrazione: { interval: 7000, order: [0, 3, 1, 4, 2, 5, 3, 6, 2, 4, 1, 3] },
+type Gesture = "single" | "toll" | "answer" | "rise" | "fall" | "breath" | "dyad";
+type Style = { gap: [number, number]; weights: Record<Gesture, number>; reach: number };
+/** Carattere di ogni percorso: pausa media tra i gesti, gesti preferiti, quanto salire verso le campane acute. */
+const STYLES: Record<"riposo" | "respiro" | "concentrazione", Style> = {
+  riposo: {
+    gap: [10_000, 19_000],
+    weights: { single: 0.32, toll: 0.24, answer: 0.2, fall: 0.16, rise: 0.04, breath: 0.04, dyad: 0 },
+    reach: 4,
+  },
+  respiro: {
+    gap: [6_000, 11_000],
+    weights: { single: 0.16, toll: 0.1, answer: 0.22, fall: 0.08, rise: 0.12, breath: 0.32, dyad: 0 },
+    reach: 5,
+  },
+  concentrazione: {
+    gap: [4_500, 8_500],
+    weights: { single: 0.12, toll: 0.12, answer: 0.24, fall: 0.1, rise: 0.22, breath: 0, dyad: 0.2 },
+    reach: 6,
+  },
 };
+/** Coppie consonanti tra campane (indici in ordine di altezza): quinte, quarte, ottave. */
+const PAIRS: [number, number][] = [
+  [0, 1], [1, 2], [2, 3], [0, 2], [1, 3], [3, 6], [2, 5], [3, 5], [1, 6], [4, 6],
+];
 
 function hash(value: string) {
   let result = 2166136261;
@@ -33,23 +53,105 @@ export function makeComposition(options: {
   density: number;
   interval: number;
   bowls: BowlId[];
+  /** Varia la sequenza a parità degli altri parametri (usato dal flusso continuo). */
+  seed?: number;
 }) {
+  if (isSong(options.path)) return makeSong(options.path).events;
   const duration = options.minutes * 60_000;
   const fade = Math.min(12_000, duration * 0.12);
   const events: CompositionEvent[] = [];
   if (options.path !== "parametrica") {
-    const profile = PROFILES[options.path];
-    let index = 0;
-    for (let at = 5_000; at < duration - fade; at += profile.interval) {
-      const fraction = at / duration;
-      const swell = fraction < 0.16 ? 0.38 + fraction * 2.5 : fraction > 0.76 ? 0.88 : 0.72 + (index % 3) * 0.08;
-      events.push({ at, id: IDS[profile.order[index % profile.order.length]!]!, level: Math.min(1, swell) });
-      index += 1;
+    const style = STYLES[options.path];
+    const next = random(hash(`${options.path}|${options.minutes}${options.seed ? `|${options.seed}` : ""}`));
+    const end = duration - fade;
+    const phaseAt = (t: number) => {
+      const f = t / duration;
+      return f < 0.16 ? "arrivo" : f < 0.48 ? "sviluppo" : f < 0.72 ? "culmine" : "ritorno";
+    };
+    const reachFor = (phase: string) =>
+      phase === "arrivo" ? 2 : phase === "sviluppo" ? Math.min(style.reach, 4) : phase === "culmine" ? style.reach : 3;
+    const gapMul = { arrivo: 1.4, sviluppo: 1, culmine: 0.78, ritorno: 1.3 } as const;
+    const levelFor = (phase: string) =>
+      (phase === "arrivo" ? 0.45 : phase === "sviluppo" ? 0.66 : phase === "culmine" ? 0.84 : 0.55) + (next() - 0.5) * 0.14;
+    const rank = (max: number, min = 0) => min + Math.floor(next() * (max - min + 1));
+    let last = -1;
+    let lastGesture: Gesture | "" = "";
+    let t = 5_000;
+    let first = true;
+    const push = (at: number, r: number, level: number) => {
+      const jitter = first ? 0 : (next() - 0.5) * 240;
+      first = false;
+      const time = Math.round(Math.max(5_000, at + jitter));
+      if (time < end) events.push({ at: time, id: IDS[r]!, level: Math.min(1, Math.max(0.12, level)) });
+    };
+    while (t < end) {
+      const phase = phaseAt(t);
+      const reach = reachFor(phase);
+      // scelta del gesto: pesi del percorso, mai lo stesso gesto due volte di fila
+      const weights = { ...style.weights };
+      if (phase === "arrivo") { weights.rise = 0; weights.dyad = 0; }
+      if (phase === "ritorno") { weights.rise *= 0.3; weights.fall *= 2; weights.toll *= 1.5; }
+      if (phase === "culmine") { weights.rise *= 1.6; weights.answer *= 1.3; }
+      if (lastGesture) weights[lastGesture] = 0;
+      const sum = Object.values(weights).reduce((x, y) => x + y, 0);
+      let pick = next() * sum;
+      let gesture: Gesture = "single";
+      for (const [name, weight] of Object.entries(weights) as [Gesture, number][]) {
+        pick -= weight;
+        if (pick <= 0) { gesture = name; break; }
+      }
+      const level = levelFor(phase);
+      let span = 0;
+      let r = rank(reach);
+      if (r === last) r = (r + 1) % (reach + 1);
+      if (gesture === "single") {
+        push(t, r, level);
+      } else if (gesture === "toll") {
+        const step = 3_800 + next() * 2_600;
+        for (let i = 0; i < 3; i += 1) push(t + i * step, r, level * [1, 0.72, 0.5][i]!);
+        span = step * 2;
+      } else if (gesture === "answer" || gesture === "dyad") {
+        const options = PAIRS.filter(([x, y]) => y <= reach && x <= reach);
+        const [low, high] = options[Math.floor(next() * options.length)] ?? [0, 1];
+        const flip = next() > 0.65;
+        const [x, y] = flip ? [high, low] : [low, high];
+        const delay = gesture === "dyad" ? 300 + next() * 250 : 3_200 + next() * 3_000;
+        push(t, x, level);
+        push(t + delay, y, level * (gesture === "dyad" ? 0.9 : 0.78));
+        span = delay;
+        r = y;
+      } else if (gesture === "rise" || gesture === "fall") {
+        const count = 3 + Math.floor(next() * 2);
+        const top = Math.max(count - 1, reach);
+        const start = gesture === "rise" ? Math.max(0, top - count + 1 - Math.floor(next() * 2)) : Math.max(0, top - Math.floor(next() * 2));
+        const step = 2_300 + next() * 1_400;
+        for (let i = 0; i < count; i += 1) {
+          const rr = gesture === "rise" ? Math.min(6, start + i) : Math.max(0, start - i);
+          const shape = gesture === "rise" ? 0.7 + (i / count) * 0.45 : 1.05 - (i / count) * 0.5;
+          push(t + i * step, rr, level * shape);
+          r = rr;
+        }
+        span = step * (count - 1);
+      } else {
+        // respiro: due campane vicine alternate, come inspiro ed espiro
+        const a = Math.max(1, Math.min(rank(reach, 1), reach));
+        const b = Math.max(0, a - 1 - Math.floor(next() * 2));
+        const step = 4_800 + next() * 1_600;
+        for (let i = 0; i < 4; i += 1) push(t + i * step, i % 2 === 0 ? a : b, level * (i % 2 === 0 ? 1 : 0.72));
+        span = step * 3;
+        r = b;
+      }
+      last = r;
+      lastGesture = gesture;
+      let gap = style.gap[0] + next() * (style.gap[1] - style.gap[0]);
+      gap *= gapMul[phase as keyof typeof gapMul];
+      if (next() < 0.18) gap *= 1.8; // ogni tanto un respiro di silenzio più lungo
+      t += span + gap;
     }
   } else {
     const pool: BowlId[] = options.bowls.length ? options.bowls : ["thadobati"];
     const step = Math.max(3500, options.interval);
-    const next = random(hash(`${options.minutes}|${options.density}|${step}|${[...pool].sort().join(",")}`));
+    const next = random(hash(`${options.minutes}|${options.density}|${step}|${[...pool].sort().join(",")}${options.seed ? `|${options.seed}` : ""}`));
     for (let at = 5_000; at < duration - fade; at += step) {
       if (next() > options.density) continue;
       const fraction = at / duration;
@@ -63,3 +165,27 @@ export function makeComposition(options: {
 }
 
 
+
+const ENDLESS_MS = 6 * 60 * 60_000;
+/**
+ * Flusso continuo: un percorso dopo l'altro, ogni volta con una sequenza nuova
+ * (arrivo, culmine, ritorno e un respiro di silenzio), per circa sei ore.
+ * Un brano pronto viene invece ripetuto con una lunga pausa tra un giro e l'altro.
+ */
+export function makeEndless(options: { path: PathId; density: number; interval: number; bowls: BowlId[] }) {
+  const events: CompositionEvent[] = [];
+  if (isSong(options.path)) {
+    const song = makeSong(options.path);
+    const lap = song.durationMs + 20_000;
+    for (let i = 0; i * lap < ENDLESS_MS; i += 1) {
+      for (const event of song.events) events.push({ ...event, at: event.at + i * lap });
+    }
+    return events;
+  }
+  const minutes = 12;
+  const chunk = minutes * 60_000 + 15_000;
+  for (let i = 0; i * chunk < ENDLESS_MS; i += 1) {
+    for (const event of makeComposition({ ...options, minutes, seed: i + 1 })) events.push({ ...event, at: event.at + i * chunk });
+  }
+  return events;
+}

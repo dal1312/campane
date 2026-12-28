@@ -6,3 +6,11 @@ artifacts
 .grok/preview.log
 .grok/preview.pid
 .grok/og-pending
+_to_delete
+
+campane-432
+dev.log
+*.log
+.tanstack
+.node_modules.lock
+_lan.ps1

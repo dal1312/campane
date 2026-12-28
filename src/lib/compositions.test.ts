@@ -34,3 +34,16 @@ test("i tre percorsi composti includono ingresso e dissolvenza entro la durata",
 });
 
 
+
+test("il flusso continuo dura ore, è ordinato e ogni giro è diverso", async () => {
+  const { makeEndless } = await import("./compositions.ts");
+  const events = makeEndless({ path: "riposo", density: 0.5, interval: 8000, bowls: ["thadobati"] });
+  assert.ok(events[events.length - 1]!.at > 5 * 60 * 60_000);
+  for (let i = 1; i < events.length; i += 1) assert.ok(events[i]!.at >= events[i - 1]!.at);
+  const chunk = 12 * 60_000 + 15_000;
+  const first = events.filter((e) => e.at < chunk).map((e) => e.id + e.at);
+  const second = events.filter((e) => e.at >= chunk && e.at < 2 * chunk).map((e) => e.id + (e.at - chunk));
+  assert.notDeepEqual(first, second);
+  const song = makeEndless({ path: "alba", density: 0.5, interval: 8000, bowls: [] });
+  assert.ok(song[song.length - 1]!.at > 5 * 60 * 60_000);
+});

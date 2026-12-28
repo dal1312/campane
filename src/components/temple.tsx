@@ -1,23 +1,38 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { BowlFace } from "@/components/bowl-face";
+import { Bowl3D } from "@/components/bowl-3d";
+import { BowlPhotoHero } from "@/components/bowl-photo-hero";
+import { ChipSelect } from "@/components/chip-select";
+import { BowlTop } from "@/components/bowl-top";
+import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
+import { runProgram } from "@/lib/program-scheduler";
 import {
   BOWL_BY_ID,
   BOWLS,
-  FUNDAMENTAL_HZ,
   fadeOut,
   setMaster,
   setSustain,
+  AMBIENTS,
+  setAmbient,
   setWater,
+  type AmbientKind,
   silence,
   startWater,
   strike,
+  damp,
+  startRub,
+  updateRub,
+  stopRub,
   unlock,
   type BowlId,
 } from "@/lib/bowls";
-import { makeComposition, type PathId } from "@/lib/compositions";
+import { makeComposition, makeEndless, type PathId } from "@/lib/compositions";
+import { SONGS, isSong, makeSong } from "@/lib/songs";
 
 const PREFS_KEY = "campane-prefs";
 const DURATIONS = [
   { id: "libero", label: "Libero", minutes: 0 },
+  { id: "continuo", label: "Continuo", minutes: 0 },
   { id: "5", label: "5 min", minutes: 5 },
   { id: "10", label: "10 min", minutes: 10 },
   { id: "20", label: "20 min", minutes: 20 },
@@ -37,46 +52,45 @@ function formatRemaining(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, "0")}`;
 }
-function BowlFace({ className = "w-48 sm:w-60" }: { className?: string }) {
-  const uid = useId().replace(/:/g, "");
-  const metal = `metal-${uid}`;
-  const well = `well-${uid}`;
-  return (
-    <svg viewBox="0 0 240 150" className={`bowl-face ${className}`} aria-hidden="true">
-      <defs>
-        <linearGradient id={metal} x1="20%" y1="0%" x2="80%" y2="100%">
-          <stop offset="0%" stopColor="#f3e2cf" />
-          <stop offset="32%" stopColor="#d7a57a" />
-          <stop offset="100%" stopColor="#6b4630" />
-        </linearGradient>
-        <radialGradient id={well} cx="50%" cy="42%" r="62%">
-          <stop offset="0%" stopColor="#24180f" />
-          <stop offset="100%" stopColor="#070806" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="120" cy="128" rx="74" ry="7" fill="#000" opacity=".28" />
-      <path d="M46 78c10 36 36 50 74 50s64-14 74-50" fill={`url(#${metal})`} />
-      <ellipse cx="120" cy="78" rx="90" ry="22" fill={`url(#${metal})`} />
-      <ellipse cx="120" cy="76" rx="64" ry="14" fill={`url(#${well})`} />
-      <ellipse
-        cx="120"
-        cy="68"
-        rx="72"
-        ry="7"
-        fill="none"
-        stroke="#f4ecdf"
-        strokeOpacity=".7"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
 export function Temple() {
   const [mode, setMode] = useState<"suona" | "ascolta">("suona");
   const [selected, setSelected] = useState<BowlId>("thadobati");
   const [held, setHeld] = useState<BowlId[]>([]);
   const [sounding, setSounding] = useState<BowlId[]>([]);
+  const [hits, setHits] = useState(0);
+  const strikeAngle = useRef(0.5);
+  const rubbingRef = useRef(false);
+  const [photoTest, setPhotoTest] = useState(false);
+  useEffect(() => {
+    setPhotoTest(new URLSearchParams(window.location.search).has("foto"));
+  }, []);
+  const spotQueue = useRef<number[]>([]);
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("campane-hint")) setHint(true);
+    } catch {
+      /* archivio non disponibile */
+    }
+  }, []);
+  function chooseAmbient(kind: AmbientKind) {
+    setAmbientState(kind);
+    void unlock();
+    try {
+      setAmbient(kind);
+      startWater();
+    } catch {
+      /* Uscita audio non disponibile. */
+    }
+  }
+  function dismissHint() {
+    setHint(false);
+    try {
+      localStorage.setItem("campane-hint", "1");
+    } catch {
+      /* archivio non disponibile */
+    }
+  }
   const [keyboardDown, setKeyboardDown] = useState<BowlId[]>([]);
   const [lastPlayed, setLastPlayed] = useState<BowlId | null>(null);
   const [volume, setVolume] = useState(72);
@@ -87,15 +101,17 @@ export function Temple() {
   const [now, setNow] = useState(() => Date.now());
   const [done, setDone] = useState(false);
   const [waterLevel, setWaterLevel] = useState(42);
+  const [ambient, setAmbientState] = useState<AmbientKind>("acqua");
   const [path, setPath] = useState<PathId>("riposo");
   const [density, setDensity] = useState(50);
   const [interval, setInterval] = useState(9000);
   const [usedBowls, setUsedBowls] = useState<BowlId[]>(DEFAULT_BOWLS);
   const [programStarted, setProgramStarted] = useState(false);
   const pressedKeys = useRef(new Set<string>());
-  const schedule = useRef<number[]>([]);
+  const stopProgramRef = useRef<(() => void) | null>(null);
   const soundTimers = useRef(new Map<BowlId, number>());
   const programEvents = useRef<ReturnType<typeof makeComposition>>([]);
+  const programTotalMs = useRef(0);
 
   useEffect(() => {
     try {
@@ -105,6 +121,7 @@ export function Temple() {
         volume?: unknown;
         duration?: unknown;
         waterLevel?: unknown;
+        ambient?: unknown;
         density?: unknown;
         interval?: unknown;
         path?: unknown;
@@ -114,13 +131,17 @@ export function Temple() {
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
       if (typeof prefs.waterLevel === "number" && Number.isFinite(prefs.waterLevel))
         setWaterLevel(Math.max(0, Math.min(100, prefs.waterLevel)));
+      if (AMBIENTS.some((item) => item.id === prefs.ambient)) {
+        setAmbientState(prefs.ambient as AmbientKind);
+        setAmbient(prefs.ambient as AmbientKind);
+      }
       if (typeof prefs.density === "number" && Number.isFinite(prefs.density))
         setDensity(Math.max(10, Math.min(90, prefs.density)));
       if (typeof prefs.interval === "number" && Number.isFinite(prefs.interval))
         setInterval(Math.max(4000, Math.min(18000, prefs.interval)));
       if (DURATIONS.some((item) => item.id === prefs.duration))
         setDuration(prefs.duration as DurationId);
-      if (PATHS.some((item) => item.id === prefs.path)) setPath(prefs.path as PathId);
+      if (PATHS.some((item) => item.id === prefs.path) || SONGS.some((item) => item.id === prefs.path)) setPath(prefs.path as PathId);
       if (Array.isArray(prefs.bowls)) {
         const stored = prefs.bowls.filter((id): id is BowlId =>
           BOWLS.some((item) => item.id === id),
@@ -135,12 +156,12 @@ export function Temple() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ volume, duration, waterLevel, density, interval, path, bowls: usedBowls }),
+        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls }),
       );
     } catch {
       /* Preferenze facoltative: l'audio continua anche se lo storage non è scrivibile. */
     }
-  }, [volume, duration, waterLevel, density, interval, path, usedBowls]);
+  }, [volume, duration, waterLevel, ambient, density, interval, path, usedBowls]);
   useEffect(() => {
     setMaster(volume / 100);
   }, [volume]);
@@ -158,13 +179,14 @@ export function Temple() {
   }, [now, endsAt, pausedAt]);
   useEffect(
     () => () => {
-      schedule.current.forEach(window.clearTimeout);
+      stopProgramRef.current?.();
       soundTimers.current.forEach(window.clearTimeout);
     },
     [],
   );
 
   function markSounding(id: BowlId) {
+    setHits((count) => count + 1);
     setSounding((current) => (current.includes(id) ? current : [...current, id]));
     const oldTimer = soundTimers.current.get(id);
     if (oldTimer) window.clearTimeout(oldTimer);
@@ -173,9 +195,18 @@ export function Temple() {
       window.setTimeout(() => {
         setSounding((current) => current.filter((item) => item !== id));
         soundTimers.current.delete(id);
-      }, BOWL_BY_ID[id].decay * 1000),
+      }, BOWL_BY_ID[id].modes[0]!.decay * 1000),
     );
   }
+  useEffect(() => {
+    const key = document.querySelector<HTMLElement>(".bowl-key.is-selected");
+    const row = key?.parentElement;
+    if (!key || !row) return;
+    row.scrollTo({
+      left: key.offsetLeft - (row.clientWidth - key.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [selected]);
   function startTimer() {
     if (startedAt !== null) return;
     const start = Date.now();
@@ -183,31 +214,41 @@ export function Temple() {
     const minutes = DURATIONS.find((item) => item.id === duration)?.minutes ?? 0;
     if (minutes) setEndsAt(start + minutes * 60_000);
   }
+  function buildProgram(endlessMode: boolean, minutes: number) {
+    const base = { path, density: density / 100, interval, bowls: usedBowls };
+    if (endlessMode) return { events: makeEndless(base), totalMs: Infinity };
+    if (isSong(path)) {
+      const song = makeSong(path);
+      return { events: song.events, totalMs: song.durationMs };
+    }
+    const length = minutes || 10;
+    return { events: makeComposition({ ...base, minutes: length }), totalMs: length * 60_000 };
+  }
   function setDurationAndDeadline(next: DurationId) {
     setDuration(next);
     if (startedAt === null || done) return;
     const minutes = DURATIONS.find((item) => item.id === next)?.minutes ?? 0;
-    setEndsAt(minutes ? startedAt + minutes * 60_000 : null);
-    if (programStarted) {
-      const length = minutes || 10;
-      programEvents.current = makeComposition({
-        path,
-        minutes: length,
-        density: density / 100,
-        interval,
-        bowls: usedBowls,
-      });
-      if (pausedAt === null) queueProgram(Date.now() - startedAt, length);
+    const nextEndless = next === "continuo";
+    if (!programStarted) {
+      setEndsAt(minutes ? startedAt + minutes * 60_000 : null);
+      return;
     }
+    if (isSong(path) && !nextEndless && !endless) return;
+    const program = buildProgram(nextEndless, minutes);
+    programEvents.current = program.events;
+    programTotalMs.current = program.totalMs;
+    setEndsAt(!nextEndless && !isSong(path) && !minutes ? null : Number.isFinite(program.totalMs) ? startedAt + program.totalMs : null);
+    if (pausedAt === null) queueProgram(Date.now() - startedAt, program.totalMs / 60_000);
   }
   function play(id: BowlId, level = 1) {
     void unlock();
+    dismissHint();
     setSelected(id);
     setLastPlayed(id);
     setDone(false);
     startTimer();
     try {
-      strike(id, level);
+      strike(id, level, 0, strikeAngle.current);
     } catch {
       /* Browser senza uscita audio. */
     }
@@ -243,32 +284,30 @@ export function Temple() {
     }
   }
   function clearSchedule() {
-    schedule.current.forEach(window.clearTimeout);
-    schedule.current = [];
-  }
-  function queueEvents(elapsed: number) {
-    schedule.current = programEvents.current
-      .filter((event) => event.at >= elapsed)
-      .map((event) =>
-        window.setTimeout(
-          () => {
-            setSelected(event.id);
-            setLastPlayed(event.id);
-            markSounding(event.id);
-            try {
-              strike(event.id, event.level);
-            } catch {
-              /* Uscita audio non disponibile. */
-            }
-          },
-          Math.max(0, event.at - elapsed),
-        ),
-      );
+    stopProgramRef.current?.();
+    stopProgramRef.current = null;
   }
   function queueProgram(elapsed: number, minutes: number) {
     clearSchedule();
-    queueEvents(elapsed);
-    schedule.current.push(window.setTimeout(finish, Math.max(0, minutes * 60_000 - elapsed)));
+    stopProgramRef.current = runProgram(programEvents.current, elapsed, minutes * 60_000, {
+      play: (event, delaySec) => {
+        const spot = Math.random() * Math.PI * 2;
+        spotQueue.current.push(spot);
+        try {
+          strike(event.id, event.level, delaySec, spot);
+        } catch {
+          /* Uscita audio non disponibile. */
+        }
+      },
+      show: (event) => {
+        const next = spotQueue.current.shift();
+        if (next !== undefined) strikeAngle.current = next;
+        setSelected(event.id);
+        setLastPlayed(event.id);
+        markSounding(event.id);
+      },
+      finish,
+    });
   }
   function hush() {
     clearSchedule();
@@ -293,6 +332,7 @@ export function Temple() {
     setDone(true);
     setSounding([]);
   }
+  const endless = duration === "continuo";
   const selectedMinutes = DURATIONS.find((item) => item.id === duration)?.minutes ?? 0;
   function startPath() {
     hush();
@@ -309,19 +349,15 @@ export function Temple() {
     } catch {
       /* Percorso disponibile anche senza ambiente Web Audio. */
     }
-    const minutes = selectedMinutes || 10;
-    if (!selectedMinutes) {
+    const program = buildProgram(endless, selectedMinutes);
+    if (Number.isFinite(program.totalMs)) setEndsAt(start + program.totalMs);
+    else setEndsAt(null);
+    if (!endless && !isSong(path) && !selectedMinutes) {
       setDuration("10");
-      setEndsAt(start + minutes * 60_000);
     }
-    programEvents.current = makeComposition({
-      path,
-      minutes,
-      density: density / 100,
-      interval,
-      bowls: usedBowls,
-    });
-    queueProgram(0, minutes);
+    programEvents.current = program.events;
+    programTotalMs.current = program.totalMs;
+    queueProgram(0, program.totalMs / 60_000);
   }
   function togglePause() {
     if (pausedAt !== null) {
@@ -336,7 +372,7 @@ export function Temple() {
         /* no-op */
       }
       if (programStarted && startedAt !== null)
-        queueProgram(Date.now() - (startedAt + shift), selectedMinutes || 10);
+        queueProgram(Date.now() - (startedAt + shift), programTotalMs.current / 60_000);
     } else {
       setPausedAt(Date.now());
       clearSchedule();
@@ -349,6 +385,11 @@ export function Temple() {
       setSounding([]);
     }
   }
+
+  const sessionRunning = startedAt !== null;
+  const sessionPaused = pausedAt !== null;
+  useWakeLock(sessionRunning && !sessionPaused);
+  useMediaSession({ active: sessionRunning, paused: sessionPaused, onToggle: togglePause });
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -401,15 +442,10 @@ export function Temple() {
   const bowl = BOWL_BY_ID[selected];
   const remaining = endsAt ? endsAt - now : null;
   const holding = held.includes(selected);
-  const pathInfo = PATHS.find((item) => item.id === path)!;
   const progress =
     endsAt && startedAt
       ? Math.min(100, Math.max(0, (((pausedAt ?? now) - startedAt) / (endsAt - startedAt)) * 100))
       : 0;
-  const durationMessage =
-    startedAt === null
-      ? "La durata scelta vale dalla prima campana."
-      : "Durata aggiornata: il tempo trascorso resta invariato.";
   const composition = useMemo(
     () =>
       makeComposition({
@@ -426,9 +462,8 @@ export function Temple() {
     <main className="temple mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-5 sm:px-8 sm:py-7">
       <header className="mb-5 flex items-center justify-between">
         <h1 className="eyebrow text-xs font-medium text-mist">
-          Campane <span className="ml-2 text-bronze/80">strumento contemplativo</span>
+          Campane
         </h1>
-        <span className="text-xs text-mist tabular-nums">{FUNDAMENTAL_HZ} Hz</span>
       </header>
       <nav className="mode-tabs grid grid-cols-2" aria-label="Modalità">
         <button
@@ -436,29 +471,27 @@ export function Temple() {
           aria-pressed={mode === "suona"}
           onClick={() => setMode("suona")}
         >
-          Suona <small>libera</small>
+          Suona
         </button>
         <button
           className={mode === "ascolta" ? "mode-tab is-active" : "mode-tab"}
           aria-pressed={mode === "ascolta"}
           onClick={() => setMode("ascolta")}
         >
-          Ascolta <small>percorsi</small>
+          Ascolta
         </button>
       </nav>
       <section className="instrument-panel mt-4 rounded-2xl px-4 py-5 sm:px-6">
         <div
-          className="flex min-h-8 items-center justify-between gap-3 text-sm text-mist"
+          className={`items-center justify-between gap-3 text-sm text-mist ${mode === "ascolta" || remaining !== null ? "flex min-h-8" : "hidden"}`}
           aria-live="polite"
         >
           <span className="status-label">
             {mode === "suona"
-              ? sounding.includes(selected) || holding
-                ? `In suono · ${bowl.name}`
-                : "Campana selezionata"
+              ? ""
               : programStarted
-                ? `In ascolto · ${lastPlayed ? BOWL_BY_ID[lastPlayed].name : "avvio"}`
-                : "Percorso sonoro"}
+                ? `In ascolto · ${lastPlayed ? BOWL_BY_ID[lastPlayed].name : "avvio"}${endless ? " · continuo" : ""}`
+                : ""}
           </span>
           {remaining !== null && (
             <span className="remaining-label">
@@ -501,13 +534,21 @@ export function Temple() {
                     aria-pressed={active}
                     aria-keyshortcuts={KEY_MAP[index]}
                     aria-label={`${item.name}, ${item.hz} hertz`}
-                    onClick={() => play(item.id)}
+                    onPointerDown={(event) => {
+                      // Suona subito al tocco, così più dita su campane diverse suonano insieme.
+                      if (event.pointerType === "mouse" && event.button !== 0) return;
+                      play(item.id);
+                    }}
+                    onClick={(event) => {
+                      // I click da mouse e touch sono già stati gestiti dal pointerdown; resta la tastiera.
+                      if (event.detail === 0) play(item.id);
+                    }}
                     className={`bowl-key ${active ? "is-selected" : ""}`}
                   >
-                    <BowlFace className="bowl-key-face" />
+                    <BowlFace bowl={item.id} className="bowl-key-face" />
                     <span className="bowl-name">{item.name}</span>
                     <span className="bowl-hz">{item.hz} Hz</span>
-                    <span className="bowl-state">{on ? "tenuta" : ringing ? "suona" : ""}</span>
+                    
                   </button>
                 );
               })}
@@ -525,23 +566,61 @@ export function Temple() {
                   : `Campana corrente: ${bowl.name}, ${bowl.hz} hertz`
               }
             >
-              <BowlFace className="center-bowl-face" />
+              <span className="hit-fx">
+                {photoTest && selected === "thadobati" ? (
+                  <BowlPhotoHero bowl={selected} hits={hits} />
+                ) : (
+                  <Bowl3D
+                    bowl={selected}
+                    hits={hits}
+                    hz={bowl.hz}
+                    angleRef={strikeAngle}
+                    onRubStart={() => {
+                      dismissHint();
+                      void unlock();
+                      startRub(selected);
+                    }}
+                    onRub={updateRub}
+                    onRubEnd={() => stopRub()}
+                    onDamp={() => damp(selected)}
+                    externalRub={rubbingRef}
+                  />
+                )}
+              </span>
             </button>
             <p className="center-frequency">
               {bowl.hz}
               <span>Hz</span>
             </p>
             <h2 className="center-name">{bowl.name}</h2>
-            <p className="center-role">{bowl.role}</p>
+            {hint && mode === "suona" && (
+              <p className="scene-hint">Tocca il bordo · trascina per sfregare · tieni fermo per smorzare</p>
+            )}
+            {(
+              <BowlTop
+                bowl={selected}
+                hits={hits}
+                angleRef={strikeAngle}
+                rubRef={rubbingRef}
+                onStrike={() => {
+                  dismissHint();
+                  play(selected);
+                }}
+                onRubStart={() => {
+                  dismissHint();
+                  void unlock();
+                  startRub(selected);
+                }}
+                onRub={updateRub}
+                onRubEnd={() => stopRub()}
+                onDamp={() => damp(selected)}
+              />
+            )}
           </div>
         </div>
-        <p className="scene-caption">
-          {mode === "suona"
-            ? "Seleziona una campana · tastiera disponibile"
-            : `${pathInfo.title} · ${pathInfo.detail}`}
-        </p>
+
         {mode === "ascolta" && (
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="path-grid mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {PATHS.map((item) => (
               <button
                 key={item.id}
@@ -554,6 +633,27 @@ export function Temple() {
                 <small>{item.detail}</small>
               </button>
             ))}
+          </div>
+        )}
+        {mode === "ascolta" && (
+          <div className="song-section mt-4">
+            <p className="song-heading">Brani pronti</p>
+            <div className="path-grid grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {SONGS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={path === item.id}
+                  disabled={programStarted}
+                  onClick={() => setPath(item.id)}
+                  className={`path-card ${path === item.id ? "is-active" : ""}`}
+                >
+                  <span>{item.title}</span>
+                  <small>{item.detail}</small>
+                  <small className="song-length">{Math.round(makeSong(item.id).durationMs / 60_000)} min</small>
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {mode === "ascolta" && path === "parametrica" && (
@@ -581,7 +681,7 @@ export function Temple() {
               />
             </label>
             <label className="control-label sm:col-span-2">
-              Acqua <span>{waterLevel}%</span>
+              Ambiente <span>{waterLevel}%</span>
               <input
                 type="range"
                 min="0"
@@ -631,11 +731,18 @@ export function Temple() {
                 onClick={toggleHold}
                 className={`control-button ${holding ? "is-active" : ""}`}
               >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8" />
+                  <circle cx="12" cy="12" r="3" fill="currentColor" />
+                </svg>
                 {holding ? "Rilascia" : "Tieni"}
-                <small>{bowl.name}</small>
+                
               </button>
               <button type="button" onClick={hush} className="control-button">
-                Silenzio<small>ferma tutto</small>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="3" />
+                </svg>
+                Silenzio
               </button>
             </>
           ) : (
@@ -645,17 +752,14 @@ export function Temple() {
                 onClick={programStarted ? togglePause : startPath}
                 className="control-button is-primary"
               >
-                {programStarted ? (pausedAt ? "Riprendi" : "Pausa") : "Avvia percorso"}
-                <small>
-                  {programStarted
-                    ? pausedAt
-                      ? "continua l’ascolto"
-                      : "metti in pausa"
-                    : pathInfo.title}
-                </small>
+                {programStarted ? (pausedAt ? "Riprendi" : "Pausa") : isSong(path) ? "Suona brano" : "Avvia percorso"}
+
               </button>
               <button type="button" onClick={hush} className="control-button">
-                Silenzio<small>ferma tutto</small>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="3" />
+                </svg>
+                Silenzio
               </button>
             </>
           )}
@@ -667,24 +771,32 @@ export function Temple() {
               max="100"
               value={volume}
               aria-label="Volume generale"
+              style={{ "--v": `${volume}%` } as CSSProperties}
               onChange={(e) => setVolume(Number(e.target.value))}
             />
           </label>
-          <label className="control-label duration-control">
-            Durata{" "}
-            <select
+          <div className="select-row">
+            <ChipSelect
+              label="Durata"
               value={duration}
-              onChange={(e) => setDurationAndDeadline(e.target.value as DurationId)}
-            >
-              {DURATIONS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={DURATIONS.map((item) => ({
+                id: item.id,
+                label: item.label
+                  .replace(" minuti", " min")
+                  .replace(" minuto", " min")
+                  .replace(" ore", " h")
+                  .replace(" ora", " h"),
+              }))}
+              onChange={(id) => setDurationAndDeadline(id as DurationId)}
+            />
+            <ChipSelect
+              label="Ambiente"
+              value={ambient}
+              options={AMBIENTS}
+              onChange={(id) => chooseAmbient(id as AmbientKind)}
+            />
+          </div>
         </div>
-        <p className="mt-3 text-xs text-mist">{durationMessage}</p>
         {remaining !== null && (
           <div className="mt-3">
             <div className="timer-track">
@@ -702,11 +814,9 @@ export function Temple() {
           </p>
         )}
       </section>
-      <footer className="mt-4 text-center text-xs text-mist">
-        {mode === "suona"
-          ? "Accordatura originale · senza scala imposta"
-          : `Percorsi locali · acqua ${waterLevel}% · nessuna rete`}
-      </footer>
+      {mode === "ascolta" && (
+        <footer className="mt-4 text-center text-xs text-mist">{`Ambiente ${waterLevel}%`}</footer>
+      )}
     </main>
   );
 }
