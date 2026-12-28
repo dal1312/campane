@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite dev --host 127.0.0.1 --port 4320",
     "build": "vite build",
+    "build:pages": "node scripts/build-pages.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/lib/compositions.test.ts src/lib/program-scheduler.test.ts src/lib/songs.test.ts",

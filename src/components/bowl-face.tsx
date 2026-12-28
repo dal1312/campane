@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { BowlId } from "@/lib/bowls";
+import { asset } from "@/lib/asset";
 
 export function BowlFace({
   className = "w-48 sm:w-60",
@@ -12,7 +13,7 @@ export function BowlFace({
   if (bowl) {
     return (
       <span className={`bowl-photo ${className}`} aria-hidden="true">
-        <img src={`/bowls/${bowl}.png`} alt="" draggable={false} />
+        <img src={asset(`/bowls/${bowl}.png`)} alt="" draggable={false} />
       </span>
     );
   }

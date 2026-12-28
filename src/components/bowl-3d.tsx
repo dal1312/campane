@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { BowlFace } from "@/components/bowl-face";
 import { SHAPES, type Shape } from "@/components/bowl-shapes";
 import type { BowlId } from "@/lib/bowls";
+import { asset } from "@/lib/asset";
 
 function profile(s: Shape): THREE.Vector2[] {
   const { foot, belly, rim, bellyAt, wall } = s;
@@ -194,7 +195,7 @@ export function Bowl3D({
         applySkin(id, cached);
         return;
       }
-      loader.load(`/bowls/skin-${id}.jpg`, (tex) => {
+      loader.load(asset(`/bowls/skin-${id}.jpg`), (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = THREE.MirroredRepeatWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;

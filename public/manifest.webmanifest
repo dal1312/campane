@@ -2,12 +2,12 @@
   "name": "Campane",
   "short_name": "Campane",
   "description": "Campane da meditazione accordate su 432 Hz.",
-  "start_url": "/",
+  "start_url": ".",
   "display": "standalone",
   "background_color": "#0C100E",
   "theme_color": "#0C100E",
   "icons": [
-    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icons/icon-180.png", "sizes": "180x180", "type": "image/png" }
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" }
   ]
 }

@@ -14,3 +14,5 @@ dev.log
 .tanstack
 .node_modules.lock
 _lan.ps1
+dist
+.output

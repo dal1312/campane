@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { BowlId } from "@/lib/bowls";
+import { asset } from "@/lib/asset";
 
 /** Prova: la foto vera della campana come protagonista, con colpo (schiacciamento), bagliore e vibrazione. */
 export function BowlPhotoHero({ bowl, hits }: { bowl: BowlId; hits: number }) {
@@ -20,7 +21,7 @@ export function BowlPhotoHero({ bowl, hits }: { bowl: BowlId; hits: number }) {
   }, [hits]);
   return (
     <span className="photo-hero" ref={wrap}>
-      <img ref={ref} src={`/bowls/${bowl}.png`} alt="" draggable={false} />
+      <img ref={ref} src={asset(`/bowls/${bowl}.png`)} alt="" draggable={false} />
     </span>
   );
 }
