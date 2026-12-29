@@ -296,7 +296,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   noise.buffer = noiseBuffer;
   const tick = audio.createBiquadFilter();
   tick.type = "lowpass";
-  tick.frequency.value = Math.min(2800, Math.max(220, bowl.hz * (1.8 + 1.6 * bright)));
+  tick.frequency.value = Math.min(1700, Math.max(200, bowl.hz * (1.3 + 1.1 * bright)));
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
   tickGain.gain.setValueAtTime(bowl.impact * bed, now);
@@ -323,9 +323,9 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
       osc.detune.value = Math.sin(spot) * 4 * (index + 1);
       const gain = audio.createGain();
       const level =
-        mode.gain * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.55 + 0.9 * bright);
+        mode.gain * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.45 + 0.65 * bright);
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.018 : 0.024));
+      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.03 : 0.045));
       if (hold && index === 0) {
         gain.gain.exponentialRampToValueAtTime(Math.max(level * 0.72, FLOOR), now + 3.2);
       } else {
@@ -716,6 +716,8 @@ export function startBath(onEnter: (id: BowlId) => void) {
 type Rub = { id: BowlId; out: GainNode; pan: StereoPannerNode; partials: GainNode[]; oscs: OscillatorNode[]; noise: AudioBufferSourceNode; noiseGain: GainNode; band: BiquadFilterNode };
 let rub: Rub | null = null;
 /** Quanto la campana è "entrata in risonanza": sale con i giri ben fatti, scende se si sbaglia. */
+let rubSinging = false;
+let ringTail: GainNode | null = null;
 let rubEnergy = 0;
 let rubLastAt = 0;
 
@@ -725,8 +727,9 @@ export function startRub(id: BowlId) {
   const output = master;
   if (!output) return;
   if (audio.state !== "running") void audio.resume();
-  stopRub(0.2);
+  stopRub(0.2, false);
   rubEnergy = 0;
+  rubSinging = false;
   rubLastAt = performance.now();
   const bowl = BOWL_BY_ID[id];
   const now = audio.currentTime;
@@ -794,24 +797,32 @@ export function updateRub(speed: number, angle: number, pressure = 0.5) {
   rubLastAt = nowMs;
   const clean = drive > 0.45 && screech < 0.3;
   rubEnergy = clamp(rubEnergy + dt * (clean ? 0.2 : -0.35));
+  if (clean && rubEnergy >= 0.97) rubSinging = true;
+  const bloom = rubSinging && screech < 0.3 ? 1 : 0;
   const amp = drive * grip * (1 - 0.35 * tooHard) * (0.3 + 0.7 * rubEnergy);
   const bright = 0.5 + 0.5 * Math.cos(angle - 0.9);
   const bed = inBath ? 0.4 : 1;
   rub.out.gain.setTargetAtTime(Math.pow(amp, 0.8) * 0.42 * bed, now, amp > 0.05 ? 0.5 : 0.9);
   rub.partials[0]?.gain.setTargetAtTime(1 - 0.25 * screech, now, 0.1);
-  rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.7 * screech, now, 0.2);
-  rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.8 * screech, now, 0.2);
+  rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.7 * screech + 0.5 * bloom, now, bloom ? 1.2 : 0.2);
+  rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.8 * screech + 0.16 * bloom, now, bloom ? 1.6 : 0.2);
   rub.noiseGain.gain.setTargetAtTime(amp * 0.012 + screech * 0.06, now, 0.15);
   rub.band.frequency.setTargetAtTime(BOWL_BY_ID[rub.id].hz * (2 + 3 * screech), now, 0.2);
   rub.pan.pan.setTargetAtTime(Math.cos(angle) * 0.4, now, 0.15);
 }
 
-export function stopRub(fadeSec = 1.4) {
+export function stopRub(fadeSec = 1.4, ring = true) {
   if (!rub) return;
   const audio = context();
   const now = audio.currentTime;
   const current = rub;
   rub = null;
+  // se la seconda nota è entrata, smettendo di sfregare le due note restano a vibrare e si spengono piano
+  if (ring && rubSinging) {
+    fadeSec = Math.max(fadeSec, 6);
+    ringTail = current.out;
+  }
+  rubSinging = false;
   current.out.gain.cancelScheduledValues(now);
   current.out.gain.setTargetAtTime(0, now, fadeSec / 3);
   const end = now + fadeSec + 0.5;
@@ -821,12 +832,22 @@ export function stopRub(fadeSec = 1.4) {
 
 /** Smorza la campana posando la mano: il suono si spegne in pochi decimi di secondo. */
 export function damp(id: BowlId) {
+  if (ringTail) {
+    ringTail.gain.cancelScheduledValues(context().currentTime);
+    ringTail.gain.setTargetAtTime(0, context().currentTime, 0.12);
+    ringTail = null;
+  }
   sustaining.delete(id);
   stopVoice(id, 0.35);
 }
 
 export function silence() {
-  stopRub(0.6);
+  if (ringTail) {
+    ringTail.gain.cancelScheduledValues(context().currentTime);
+    ringTail.gain.setTargetAtTime(0, context().currentTime, 0.2);
+    ringTail = null;
+  }
+  stopRub(0.6, false);
   stopBath();
   stopWater(2.2);
   for (const id of BOWLS) {

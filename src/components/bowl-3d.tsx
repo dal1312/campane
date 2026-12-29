@@ -217,15 +217,16 @@ export function Bowl3D({
     shadow.position.y = -0.005;
     scene.add(shadow);
 
-    const MALLET_ANGLE = 1.0;
+    const MALLET_ANGLE = 0.2; // quasi verticale, come nella foto: la mano sta sopra e la testa di feltro tocca il bordo da fuori
     const mallet = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: "#7a4e2a", roughness: 0.55, metalness: 0 });
     const leather = new THREE.MeshStandardMaterial({ color: "#2b1b12", roughness: 0.85, metalness: 0 });
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.4, 20), wood);
-    handle.position.y = 0.3;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), leather);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 20), leather);
-    collar.position.y = 0.17;
+    // testa di feltro (blocco morbido), collo di cuoio e manico di legno che sale verso la mano
+    const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.14, 8, 24), leather);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.16, 24), leather);
+    collar.position.y = 0.22;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.34, 20), wood);
+    handle.position.y = 0.4;
     mallet.add(handle, head, collar);
     mallet.rotation.z = -MALLET_ANGLE;
     mallet.visible = false;
@@ -437,7 +438,7 @@ export function Bowl3D({
         last = now;
         return;
       }
-      const IDLE = 0.26;
+      const IDLE = 0.2;
       let d = IDLE + Math.sin(now / 900) * 0.025;
       if (strikeAt >= 0) {
         const ts = (now - strikeAt) / 1000;
@@ -486,8 +487,8 @@ export function Bowl3D({
       wrap.position.copy(rimWorld);
       wrap.rotation.y = -(phiV - pivot.rotation.y);
       mallet.visible = true;
-      mallet.position.set(0.06, 0, 0).addScaledVector(away, d);
-      mallet.rotation.z = -MALLET_ANGLE - d * 0.1;
+      mallet.position.set(0.15, -0.07, 0).addScaledVector(away, d);
+      mallet.rotation.z = -MALLET_ANGLE - d * 0.05;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       if (!reduce) spin += dt * 0.12;

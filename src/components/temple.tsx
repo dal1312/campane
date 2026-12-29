@@ -594,7 +594,7 @@ export function Temple() {
             </p>
             <h2 className="center-name">{bowl.name}</h2>
             {hint && mode === "suona" && (
-              <p className="scene-hint">Tocca il bordo · trascina per sfregare · tieni fermo per smorzare</p>
+              <p className="scene-hint">Tocca il bordo · sfrega piano in senso orario · dopo qualche secondo entra la seconda nota · tieni fermo per smorzare</p>
             )}
             {(
               <BowlTop
