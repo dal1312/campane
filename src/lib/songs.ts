@@ -3,7 +3,7 @@ import type { CompositionEvent } from "@/lib/compositions";
 
 const IDS: BowlId[] = ["ultabati", "jambati", "lingam", "thadobati", "manipuri", "mani", "naga"];
 
-export type SongId = "alba" | "ninnananna" | "onde" | "campanile" | "mantra" | "sera" | "rugiada" | "cammino" | "tempio" | "stelle" | "risveglio" | "notte";
+export type SongId = "alba" | "onde" | "sera" | "tempio" | "stelle" | "notte" | "duevoci";
 type Section = { notes: string; repeat?: number; gain?: number; beat?: number; shift?: number; with?: string };
 type Song = { id: SongId; title: string; detail: string; beat: number; sections: Section[] };
 
@@ -13,9 +13,20 @@ type Song = { id: SongId; title: string; detail: string; beat: number; sections:
  */
 export const SONGS: Song[] = [
   {
+    id: "duevoci",
+    title: "Due voci",
+    detail: "Due campane si alternano, piano, con lunghe pause",
+    beat: 3600,
+    sections: [
+      { notes: "1p - - - 2p - - - - 1p - - - 2p - - - -", repeat: 2, gain: 0.8 },
+      { notes: "2 - - - 3 - - - - 2 - - - 3 - - - -", repeat: 2 },
+      { notes: "1p - - - 2p - - - - 0p - - - - - - -", gain: 0.6 },
+    ],
+  },
+  {
     id: "alba",
     title: "Alba",
-    detail: "Sale piano dalle basse alle acute",
+    detail: "Dalle basse alle luminose, poi torna giù",
     beat: 2800,
     sections: [
       { notes: "0p - 1p - 2p - 3 - - -", repeat: 2, gain: 0.85 },
@@ -25,21 +36,9 @@ export const SONGS: Song[] = [
     ],
   },
   {
-    id: "ninnananna",
-    title: "Ninna nanna",
-    detail: "Tempo di valzer, dondola dolce",
-    beat: 1900,
-    sections: [
-      { notes: "0p - - 2p - - 3p - - - - -", gain: 0.7 },
-      { notes: "3f 5p 4p 3f 5p 4p 2f 4p 3p - - -", repeat: 3, with: "1p - - - - - - - - - - -" },
-      { notes: "5f 6p 5p 4f 5p 4p 3f 4p 3p - - -", repeat: 2, with: "2+3p - - - - - - - - - - -" },
-      { notes: "3p 2p - 0p - - - - -", gain: 0.6 },
-    ],
-  },
-  {
     id: "onde",
     title: "Onde",
-    detail: "Coppie che vanno e vengono",
+    detail: "Accordi lenti che vanno e vengono",
     beat: 3300,
     sections: [
       { notes: "0+1+2 - - 1+2+3 - - 2+3+5 - - 3+6 - - - -", repeat: 2, gain: 0.9 },
@@ -48,31 +47,9 @@ export const SONGS: Song[] = [
     ],
   },
   {
-    id: "campanile",
-    title: "Campanile",
-    detail: "Rintocchi lenti e risposte",
-    beat: 1900,
-    sections: [
-      { notes: "1+2+3f - - - - - 3 - - - - - 3p - - - - - - -", repeat: 2 },
-      { notes: "0+2f - - - - - 2 - 3 - 4f - - - - - - -", repeat: 2, gain: 0.95 },
-      { notes: "3p - - - - - 1p - - - - - 0p - - - - - - - - -", gain: 0.8 },
-    ],
-  },
-  {
-    id: "mantra",
-    title: "Mantra",
-    detail: "Un battito costante e regolare",
-    beat: 3000,
-    sections: [
-      { notes: "3p - 2p - 3p - 2p - 3p - 2p - 6p - - -", repeat: 5, gain: 0.9, with: "0p - - - - - - - - - - - - - - -  - - - - - - - - 1p - - - - - - -" },
-      { notes: "3 - 2 - 3 - 2 - 4f - 3 - 2 - - -", repeat: 2, with: "0+1p - - - - - - - - - - - - - -" },
-      { notes: "3p - - - 2p - - - 0p - - - - - - -", gain: 0.7 },
-    ],
-  },
-  {
     id: "sera",
     title: "Sera",
-    detail: "Scende lenta verso il silenzio",
+    detail: "Dalle acute alle basse, fino al silenzio",
     beat: 3000,
     sections: [
       { notes: "6p - 5p - 4 - 3 - 2 - 1 - 0f - - - - -", repeat: 2 },
@@ -81,33 +58,9 @@ export const SONGS: Song[] = [
     ],
   },
   {
-    id: "rugiada",
-    title: "Rugiada",
-    detail: "Gocce acute e leggere, senza fretta",
-    beat: 1700,
-    sections: [
-      { notes: "6p - - - 4p - - - 5p - - - - 6p - - - 4p - - - - 5p - - -", repeat: 3, gain: 0.9, with: "- - - 3p - - - - - 3+5p - - - - -" },
-      { notes: "4p - - - 5p - - - 6p - - - 5p - - - - 4p - - -", repeat: 2, gain: 0.75 },
-      { notes: "4p - - - - - - 3p - - - - - - -", gain: 0.5 },
-    ],
-  },
-  {
-    id: "cammino",
-    title: "Cammino",
-    detail: "La stessa frase, un gradino più in alto",
-    beat: 2000,
-    sections: [
-      { notes: "0p 1p 2p 1p 0p - 1p 2p 3p 2p 1p - - -", gain: 0.8 },
-      { notes: "0 1 2 1 0 - 1 2 3 2 1 - - -", shift: 1 },
-      { notes: "0 1 2 1 0 - 1 2 3 2 1 - - -", shift: 2, with: "0p - - - - - - -" },
-      { notes: "0 1 2 1 0 - 1 2 3 2 1 - - -", shift: 3, gain: 1.1, with: "1+2p - - - - - - - 0p - - - - -" },
-      { notes: "0p 1p 2p 1p 0p - - - - -", shift: 0, gain: 0.6 },
-    ],
-  },
-  {
     id: "tempio",
     title: "Tempio",
-    detail: "Suoni profondi e lunghi, coppie lente",
+    detail: "Suoni profondi, accordi larghi, tanto respiro",
     beat: 3500,
     sections: [
       { notes: "0p - - - - - 1p - - - - - 2p - - - - -", gain: 0.8 },
@@ -118,8 +71,8 @@ export const SONGS: Song[] = [
   {
     id: "stelle",
     title: "Stelle",
-    detail: "Domande basse, risposte luminose",
-    beat: 1800,
+    detail: "Una domanda bassa, una risposta luminosa",
+    beat: 2600,
     sections: [
       { notes: "1p - - 3+5p - - - - - 2p - - 3+5p - - - - - 3p - - 3+6p - - - - - -", gain: 0.85 },
       { notes: "3+6 - - 3 - - - - - 3+5 - - 2 - - - - - 2+3+5f - - 1 - - - - - -", gain: 0.95 },
@@ -127,22 +80,9 @@ export const SONGS: Song[] = [
     ],
   },
   {
-    id: "risveglio",
-    title: "Risveglio",
-    detail: "Il ritmo accelera piano, poi si ferma",
-    beat: 3800,
-    sections: [
-      { notes: "2p - - 3p - - 4p - -", gain: 0.7 },
-      { notes: "2 - 3 - 4 - 3 - 4 -", beat: 2800 },
-      { notes: "3 4 5 4 3 4 5 4 3 5", beat: 2000, gain: 1.05 },
-      { notes: "4 5 6 5 4 5 6 5 6f", beat: 1500, gain: 1.1 },
-      { notes: "2+3+5f - - - - - - - - - 1+2p - - - - - - 0+1p - - - - - - - -", beat: 3200, gain: 0.8 },
-    ],
-  },
-  {
     id: "notte",
     title: "Notte",
-    detail: "Pochi suoni bassi, molto silenzio",
+    detail: "Pochi colpi bassi e lunghe pause per dormire",
     beat: 3200,
     sections: [
       { notes: "0+1+2p - - - 1p - - - 0p - - - 2p - - -", repeat: 2, gain: 0.6 },

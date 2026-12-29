@@ -47,3 +47,23 @@ test("il flusso continuo dura ore, è ordinato e ogni giro è diverso", async ()
   const song = makeEndless({ path: "alba", density: 0.5, interval: 8000, bowls: [] });
   assert.ok(song[song.length - 1]!.at > 5 * 60 * 60_000);
 });
+
+test("il tappeto tiene sempre qualche campana accesa e sale verso un culmine", () => {
+  const events = makeComposition({ path: "tappeto", minutes: 20, density: 0.5, interval: 9000, bowls: [] });
+  assert.ok(events.length > 80);
+  for (let i = 1; i < events.length; i += 1) assert.ok(events[i]!.at >= events[i - 1]!.at);
+  const gaps = events.slice(1).map((event, i) => event.at - events[i]!.at);
+  assert.ok(Math.max(...gaps) < 30_000, "nessun grande vuoto: le code si sovrappongono");
+  const mean = (from: number, to: number) => {
+    const part = events.filter((event) => event.at >= from * 20 * 60_000 && event.at < to * 20 * 60_000);
+    return part.reduce((sum, event) => sum + event.level, 0) / part.length;
+  };
+  assert.ok(mean(0.5, 0.75) > mean(0, 0.1), "il culmine e piu pieno dell'apertura");
+  assert.ok(mean(0.5, 0.75) > mean(0.92, 1), "e il finale torna calmo");
+});
+
+test("i percorsi alternano gruppi di gesti e silenzi lunghi", () => {
+  const events = makeComposition({ path: "riposo", minutes: 30, density: 0.5, interval: 9000, bowls: [] });
+  const gaps = events.slice(1, -2).map((event, i) => event.at - events[i]!.at);
+  assert.ok(gaps.some((gap) => gap > 22_000), "almeno un silenzio lungo");
+});

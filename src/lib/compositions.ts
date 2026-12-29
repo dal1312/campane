@@ -1,7 +1,7 @@
 import type { BowlId } from "@/lib/bowls";
 import { isSong, makeSong, type SongId } from "./songs.ts";
 
-export type PathId = "riposo" | "respiro" | "concentrazione" | "parametrica" | SongId;
+export type PathId = "riposo" | "respiro" | "concentrazione" | "tappeto" | "parametrica" | SongId;
 export type CompositionEvent = { at: number; id: BowlId; level: number };
 
 const IDS: BowlId[] = ["ultabati", "jambati", "lingam", "thadobati", "manipuri", "mani", "naga"];
@@ -29,6 +29,15 @@ const STYLES: Record<"riposo" | "respiro" | "concentrazione", Style> = {
 const PAIRS: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [0, 2], [1, 3], [3, 6], [2, 5], [3, 5], [1, 6], [4, 6],
 ];
+
+/** Curva di una sessione: parte quasi in silenzio, sale fino a un culmine (circa due terzi) e torna calma. */
+export function sessionCurve(f: number) {
+  const smooth = (a: number, b: number, x: number) => {
+    const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
+  return 0.3 + 0.62 * smooth(0, 0.62, f) * (1 - 0.8 * smooth(0.66, 1, f));
+}
 
 function hash(value: string) {
   let result = 2166136261;
@@ -60,7 +69,29 @@ export function makeComposition(options: {
   const duration = options.minutes * 60_000;
   const fade = Math.min(12_000, duration * 0.12);
   const events: CompositionEvent[] = [];
-  if (options.path !== "parametrica") {
+  if (options.path === "tappeto") {
+    // tappeto: tre campane gravi sempre accese (le code si sovrappongono) e, verso il culmine, due piu alte.
+    // Ogni voce ha un suo respiro lento di 20-35 secondi: il volume sale e scende come nelle sessioni vere.
+    const next = random(hash(`tappeto|${options.minutes}${options.seed ? `|${options.seed}` : ""}`));
+    const end = duration - fade;
+    const voices = [
+      { rank: 0, period: 15_000, swell: 31_000, from: 0, to: 1, weight: 1 },
+      { rank: 1, period: 12_500, swell: 23_000, from: 0, to: 1, weight: 0.9 },
+      { rank: 2, period: 17_000, swell: 27_000, from: 0.04, to: 0.96, weight: 0.8 },
+      { rank: 3, period: 19_000, swell: 33_000, from: 0.25, to: 0.85, weight: 0.7 },
+      { rank: 4, period: 25_000, swell: 21_000, from: 0.45, to: 0.76, weight: 0.5 },
+    ];
+    for (const voice of voices) {
+      const phase = next() * Math.PI * 2;
+      for (let at = 5_000 + next() * voice.period; at < end; at += voice.period * (0.85 + next() * 0.3)) {
+        const f = at / duration;
+        if (f < voice.from || f > voice.to) continue;
+        const swell = 0.5 + 0.5 * Math.sin((at / voice.swell) * Math.PI * 2 + phase);
+        const level = (0.2 + 0.5 * swell) * voice.weight * (0.35 + 0.65 * sessionCurve(f));
+        events.push({ at: Math.round(at), id: IDS[voice.rank]!, level: Math.min(1, Math.max(0.12, level)) });
+      }
+    }
+  } else if (options.path !== "parametrica") {
     const style = STYLES[options.path];
     const next = random(hash(`${options.path}|${options.minutes}${options.seed ? `|${options.seed}` : ""}`));
     const end = duration - fade;
@@ -71,12 +102,13 @@ export function makeComposition(options: {
     const reachFor = (phase: string) =>
       phase === "arrivo" ? 2 : phase === "sviluppo" ? Math.min(style.reach, 4) : phase === "culmine" ? style.reach : 3;
     const gapMul = { arrivo: 1.4, sviluppo: 1, culmine: 0.78, ritorno: 1.3 } as const;
-    const levelFor = (phase: string) =>
-      (phase === "arrivo" ? 0.45 : phase === "sviluppo" ? 0.66 : phase === "culmine" ? 0.84 : 0.55) + (next() - 0.5) * 0.14;
+    // il volume segue una curva continua (silenzio, salita, culmine, calma), non quattro gradini
+    const levelFor = () => sessionCurve(t / duration) + (next() - 0.5) * 0.12;
     const rank = (max: number, min = 0) => min + Math.floor(next() * (max - min + 1));
     let last = -1;
     let lastGesture: Gesture | "" = "";
     let t = 5_000;
+    let clusterLeft = 2 + Math.floor(next() * 3);
     let first = true;
     const push = (at: number, r: number, level: number) => {
       const jitter = first ? 0 : (next() - 0.5) * 240;
@@ -100,7 +132,7 @@ export function makeComposition(options: {
         pick -= weight;
         if (pick <= 0) { gesture = name; break; }
       }
-      const level = levelFor(phase);
+      const level = levelFor();
       let span = 0;
       let r = rank(reach);
       if (r === last) r = (r + 1) % (reach + 1);
@@ -145,7 +177,12 @@ export function makeComposition(options: {
       lastGesture = gesture;
       let gap = style.gap[0] + next() * (style.gap[1] - style.gap[0]);
       gap *= gapMul[phase as keyof typeof gapMul];
-      if (next() < 0.18) gap *= 1.8; // ogni tanto un respiro di silenzio più lungo
+      // dopo un gruppo di 2-4 gesti un silenzio vero, in cui si sente spegnersi la coda
+      clusterLeft -= 1;
+      if (clusterLeft <= 0) {
+        gap += (16_000 + next() * 18_000) * (phase === "culmine" ? 0.6 : 1);
+        clusterLeft = 2 + Math.floor(next() * 3);
+      }
       t += span + gap;
     }
   } else {

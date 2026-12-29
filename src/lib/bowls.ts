@@ -1,5 +1,11 @@
 export const FUNDAMENTAL_HZ = 432;
 
+/** Moltiplicatore di tonalita: 1 = 432 Hz originale, 0.5 = un'ottava piu grave (tutte le consonanze restano uguali). */
+let pitchScale = 1;
+export function setPitchScale(scale: number) {
+  pitchScale = Math.min(1, Math.max(0.25, scale));
+}
+
 type BowlMode = { ratio: number; gain: number; decay: number; beatHz?: number };
 
 export const BOWLS = [
@@ -279,9 +285,15 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   const dest = audio.createGain();
   const pan = audio.createStereoPanner();
   pan.pan.value = Math.cos(spot) * 0.4;
-  dest.connect(pan);
-  pan.connect(output);
+  const warm = audio.createBiquadFilter();
+  warm.type = "lowpass";
+  warm.Q.value = 0.5;
   const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
+  // filtro caldo: toglie la parte stridula dei parziali alti, piu aperto se si colpisce vicino al bordo
+  warm.frequency.value = Math.min(2600, Math.max(500, bowl.hz * pitchScale * (3.2 + 1.6 * bright)));
+  dest.connect(warm);
+  warm.connect(pan);
+  pan.connect(output);
   const hold = sustaining.has(id);
   const oscs: OscillatorNode[] = [];
   const gains: GainNode[] = [];
@@ -296,10 +308,10 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   noise.buffer = noiseBuffer;
   const tick = audio.createBiquadFilter();
   tick.type = "lowpass";
-  tick.frequency.value = Math.min(1700, Math.max(200, bowl.hz * (1.3 + 1.1 * bright)));
+  tick.frequency.value = Math.min(900, Math.max(120, bowl.hz * pitchScale * (0.9 + 0.7 * bright)));
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
-  tickGain.gain.setValueAtTime(bowl.impact * bed, now);
+  tickGain.gain.setValueAtTime(bowl.impact * 0.6 * bed, now);
   tickGain.gain.exponentialRampToValueAtTime(FLOOR, now + 0.075);
   noise.connect(tick);
   tick.connect(tickGain);
@@ -308,6 +320,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   noise.stop(now + 0.14);
 
   for (const [index, mode] of bowl.modes.entries()) {
+    // anche i parziali alti si sdoppiano un poco: il battimento lento e il segno delle campane vere
     const splitHz = mode.beatHz ?? 0;
     const tones =
       splitHz > 0
@@ -319,22 +332,22 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
     for (const tone of tones) {
       const osc = audio.createOscillator();
       osc.type = "sine";
-      osc.frequency.value = bowl.hz * mode.ratio + tone.offset;
-      osc.detune.value = Math.sin(spot) * 4 * (index + 1);
+      osc.frequency.value = bowl.hz * pitchScale * mode.ratio + tone.offset;
+      osc.detune.value = Math.sin(spot) * 4 * (index + 1) + (Math.random() - 0.5) * 3;
       const gain = audio.createGain();
       const level =
-        mode.gain * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.45 + 0.65 * bright);
+        mode.gain * (index >= 2 ? 0.55 : 1) * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.4 + 0.5 * bright);
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.03 : 0.045));
+      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.035 : index === 1 ? 0.06 : 0.09));
       if (hold && index === 0) {
         gain.gain.exponentialRampToValueAtTime(Math.max(level * 0.72, FLOOR), now + 3.2);
       } else {
-        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay);
+        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay * (index < 2 ? 1.35 : 0.5));
       }
       osc.connect(gain);
       gain.connect(dest);
       osc.start(now);
-      if (!(hold && index === 0)) osc.stop(now + mode.decay + 0.2);
+      if (!(hold && index === 0)) osc.stop(now + mode.decay * (index < 2 ? 1.35 : 0.5) + 0.2);
       oscs.push(osc);
       gains.push(gain);
     }
@@ -749,7 +762,7 @@ export function startRub(id: BowlId) {
     for (const offset of tones) {
       const osc = audio.createOscillator();
       osc.type = "sine";
-      osc.frequency.value = bowl.hz * mode.ratio + offset;
+      osc.frequency.value = bowl.hz * pitchScale * mode.ratio + offset;
       osc.connect(g);
       osc.start(now);
       oscs.push(osc);
@@ -767,7 +780,7 @@ export function startRub(id: BowlId) {
   noise.loop = true;
   const band = audio.createBiquadFilter();
   band.type = "bandpass";
-  band.frequency.value = bowl.hz * 2;
+  band.frequency.value = bowl.hz * pitchScale * 2;
   band.Q.value = 8;
   const noiseGain = audio.createGain();
   noiseGain.gain.value = 0;
@@ -807,7 +820,7 @@ export function updateRub(speed: number, angle: number, pressure = 0.5) {
   rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.7 * screech + 0.5 * bloom, now, bloom ? 1.2 : 0.2);
   rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.8 * screech + 0.16 * bloom, now, bloom ? 1.6 : 0.2);
   rub.noiseGain.gain.setTargetAtTime(amp * 0.012 + screech * 0.06, now, 0.15);
-  rub.band.frequency.setTargetAtTime(BOWL_BY_ID[rub.id].hz * (2 + 3 * screech), now, 0.2);
+  rub.band.frequency.setTargetAtTime(BOWL_BY_ID[rub.id].hz * pitchScale * (2 + 3 * screech), now, 0.2);
   rub.pan.pan.setTargetAtTime(Math.cos(angle) * 0.4, now, 0.15);
 }
 

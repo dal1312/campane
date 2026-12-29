@@ -11,6 +11,7 @@ import {
   BOWLS,
   fadeOut,
   setMaster,
+  setPitchScale,
   setSustain,
   AMBIENTS,
   setAmbient,
@@ -45,6 +46,7 @@ const PATHS: { id: PathId; title: string; detail: string }[] = [
   { id: "riposo", title: "Riposo", detail: "Intervalli ampi · campane basse" },
   { id: "respiro", title: "Respiro", detail: "Un battito lento, poi spazio" },
   { id: "concentrazione", title: "Concentrazione", detail: "Un filo più presente e regolare" },
+  { id: "tappeto", title: "Tappeto", detail: "Campane sempre accese · onde lente di volume" },
   { id: "parametrica", title: "Componi", detail: "Una sequenza locale, ripetibile" },
 ];
 const DEFAULT_BOWLS: BowlId[] = BOWLS.map((b) => b.id);
@@ -54,6 +56,13 @@ function formatRemaining(ms: number) {
 }
 export function Temple() {
   const [mode, setMode] = useState<"suona" | "ascolta">("suona");
+  const [view, setView] = useState<"campana" | "pad">("pad");
+  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("profondo");
+  const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : 1;
+  const shownHz = (hz: number) => Math.round(hz * pitchScale);
+  useEffect(() => {
+    setPitchScale(pitchScale);
+  }, [pitchScale]);
   const [selected, setSelected] = useState<BowlId>("thadobati");
   const [held, setHeld] = useState<BowlId[]>([]);
   const [sounding, setSounding] = useState<BowlId[]>([]);
@@ -126,7 +135,11 @@ export function Temple() {
         interval?: unknown;
         path?: unknown;
         bowls?: unknown;
+        view?: unknown;
+        pitch?: unknown;
       };
+      if (prefs.pitch === "profondo" || prefs.pitch === "grave" || prefs.pitch === "432") setPitch(prefs.pitch);
+      if (prefs.view === "campana" || prefs.view === "pad") setView(prefs.view);
       if (typeof prefs.volume === "number" && Number.isFinite(prefs.volume))
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
       if (typeof prefs.waterLevel === "number" && Number.isFinite(prefs.waterLevel))
@@ -156,12 +169,12 @@ export function Temple() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls }),
+        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, pitch }),
       );
     } catch {
       /* Preferenze facoltative: l'audio continua anche se lo storage non è scrivibile. */
     }
-  }, [volume, duration, waterLevel, ambient, density, interval, path, usedBowls]);
+  }, [volume, duration, waterLevel, ambient, density, interval, path, usedBowls, view, pitch]);
   useEffect(() => {
     setMaster(volume / 100);
   }, [volume]);
@@ -500,9 +513,10 @@ export function Temple() {
             </span>
           )}
         </div>
+        {mode === "suona" && (
         <div
-          className={`instrument-scene ${mode === "ascolta" ? "is-listening" : ""}`}
-          aria-label={mode === "suona" ? "Campane selezionabili" : undefined}
+          className="instrument-scene"
+          aria-label="Campane selezionabili"
         >
           <span
             className={
@@ -511,7 +525,7 @@ export function Temple() {
                 : "sound-halo"
             }
           />
-          {mode === "suona" && (
+          {(
             <div className="bowl-orbit" role="group" aria-label="Seleziona e suona una campana">
               {BOWLS.map((item, index) => {
                 const angle = (((index * 360) / BOWLS.length - 90) * Math.PI) / 180;
@@ -533,7 +547,7 @@ export function Temple() {
                     data-keydown={isKeyDown}
                     aria-pressed={active}
                     aria-keyshortcuts={KEY_MAP[index]}
-                    aria-label={`${item.name}, ${item.hz} hertz`}
+                    aria-label={`${item.name}, ${shownHz(item.hz)} hertz`}
                     onPointerDown={(event) => {
                       // Suona subito al tocco, così più dita su campane diverse suonano insieme.
                       if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -547,7 +561,7 @@ export function Temple() {
                   >
                     <BowlFace bowl={item.id} className="bowl-key-face" />
                     <span className="bowl-name">{item.name}</span>
-                    <span className="bowl-hz">{item.hz} Hz</span>
+                    <span className="bowl-hz">{shownHz(item.hz)} Hz</span>
                     
                   </button>
                 );
@@ -557,14 +571,9 @@ export function Temple() {
           <div className="instrument-center">
             <button
               type="button"
-              disabled={mode !== "suona"}
-              onClick={() => play(selected)}
+                            onClick={() => play(selected)}
               className="bowl-hero"
-              aria-label={
-                mode === "suona"
-                  ? `Suona ${bowl.name}, ${bowl.hz} hertz`
-                  : `Campana corrente: ${bowl.name}, ${bowl.hz} hertz`
-              }
+              aria-label={`Suona ${bowl.name}, ${shownHz(bowl.hz)} hertz`}
             >
               <span className="hit-fx">
                 {photoTest && selected === "thadobati" ? (
@@ -589,14 +598,14 @@ export function Temple() {
               </span>
             </button>
             <p className="center-frequency">
-              {bowl.hz}
+              {shownHz(bowl.hz)}
               <span>Hz</span>
             </p>
             <h2 className="center-name">{bowl.name}</h2>
-            {hint && mode === "suona" && (
+            {hint && (
               <p className="scene-hint">Tocca il bordo · sfrega piano in senso orario · dopo qualche secondo entra la seconda nota · tieni fermo per smorzare</p>
             )}
-            {(
+            {view === "pad" && (
               <BowlTop
                 bowl={selected}
                 hits={hits}
@@ -618,6 +627,7 @@ export function Temple() {
             )}
           </div>
         </div>
+        )}
 
         {mode === "ascolta" && (
           <div className="path-grid mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -775,7 +785,18 @@ export function Temple() {
               onChange={(e) => setVolume(Number(e.target.value))}
             />
           </label>
-          <div className="select-row">
+          <div className="select-row" style={{ gridTemplateColumns: mode === "suona" ? "1fr 1fr" : "1fr 1fr 1fr" }}>
+            {mode === "suona" && (
+              <ChipSelect
+                label="Vista"
+                value={view}
+                options={[
+                  { id: "campana", label: "Solo campana" },
+                  { id: "pad", label: "Con pad" },
+                ]}
+                onChange={(id) => setView(id as "campana" | "pad")}
+              />
+            )}
             <ChipSelect
               label="Durata"
               value={duration}
@@ -788,6 +809,16 @@ export function Temple() {
                   .replace(" ora", " h"),
               }))}
               onChange={(id) => setDurationAndDeadline(id as DurationId)}
+            />
+            <ChipSelect
+              label="Tono"
+              value={pitch}
+              options={[
+                { id: "profondo", label: "Profondo" },
+                { id: "grave", label: "Grave" },
+                { id: "432", label: "432 Hz" },
+              ]}
+              onChange={(id) => setPitch(id as "profondo" | "grave" | "432")}
             />
             <ChipSelect
               label="Ambiente"
