@@ -17,3 +17,5 @@ _lan.ps1
 dist
 .output
 dist-static
+
+test-audio

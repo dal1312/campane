@@ -57,7 +57,7 @@ function formatRemaining(ms: number) {
 export function Temple() {
   const [mode, setMode] = useState<"suona" | "ascolta">("suona");
   const [view, setView] = useState<"campana" | "pad">("pad");
-  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("432");
+  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("grave");
   const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : 1;
   const shownHz = (hz: number) => Math.round(hz * pitchScale);
   useEffect(() => {

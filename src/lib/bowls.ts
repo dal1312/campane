@@ -91,8 +91,8 @@ export const BOWLS = [
   {
     id: "naga",
     name: "Naga",
-    hz: 648,
-    role: "300–1000 Hz · acuta",
+    hz: 360,
+    role: "200–800 Hz · chiara, non acuta",
     impact: 0.07,
     modes: [
       { ratio: 1, gain: 0.4, decay: 8, beatHz: 1.05 },
@@ -285,15 +285,9 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   const dest = audio.createGain();
   const pan = audio.createStereoPanner();
   pan.pan.value = Math.cos(spot) * 0.4;
-  const warm = audio.createBiquadFilter();
-  warm.type = "lowpass";
-  warm.Q.value = 0.5;
-  const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
-  // filtro caldo: toglie la parte stridula dei parziali alti, piu aperto se si colpisce vicino al bordo
-  warm.frequency.value = Math.min(1800, Math.max(500, bowl.hz * pitchScale * (2.4 + 1.2 * bright)));
-  dest.connect(warm);
-  warm.connect(pan);
+  dest.connect(pan);
   pan.connect(output);
+  const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
   const hold = sustaining.has(id);
   const oscs: OscillatorNode[] = [];
   const gains: GainNode[] = [];
@@ -308,10 +302,10 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   noise.buffer = noiseBuffer;
   const tick = audio.createBiquadFilter();
   tick.type = "lowpass";
-  tick.frequency.value = Math.min(900, Math.max(120, bowl.hz * pitchScale * (0.9 + 0.7 * bright)));
+  tick.frequency.value = Math.min(1700, Math.max(120, bowl.hz * pitchScale * (1.3 + 1.1 * bright)));
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
-  tickGain.gain.setValueAtTime(bowl.impact * 0.6 * bed, now);
+  tickGain.gain.setValueAtTime(bowl.impact * bed, now);
   tickGain.gain.exponentialRampToValueAtTime(FLOOR, now + 0.075);
   noise.connect(tick);
   tick.connect(tickGain);
@@ -320,7 +314,6 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   noise.stop(now + 0.14);
 
   for (const [index, mode] of bowl.modes.entries()) {
-    // anche i parziali alti si sdoppiano un poco: il battimento lento e il segno delle campane vere
     const splitHz = mode.beatHz ?? 0;
     const tones =
       splitHz > 0
@@ -333,48 +326,24 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
       const osc = audio.createOscillator();
       osc.type = "sine";
       osc.frequency.value = bowl.hz * pitchScale * mode.ratio + tone.offset;
-      osc.detune.value = Math.sin(spot) * 4 * (index + 1) + (Math.random() - 0.5) * 3;
+      osc.detune.value = Math.sin(spot) * 4 * (index + 1);
       const gain = audio.createGain();
       const level =
-        mode.gain * (index >= 2 ? 0.35 : index === 1 ? 0.7 : 1) * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.4 + 0.5 * bright);
+        mode.gain * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.45 + 0.65 * bright);
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.035 : index === 1 ? 0.06 : 0.09));
+      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.03 : 0.045));
       if (hold && index === 0) {
         gain.gain.exponentialRampToValueAtTime(Math.max(level * 0.72, FLOOR), now + 3.2);
       } else {
-        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay * (index === 0 ? 0.6 : index === 1 ? 0.4 : 0.25));
+        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay);
       }
       osc.connect(gain);
       gain.connect(dest);
       osc.start(now);
-      if (!(hold && index === 0)) osc.stop(now + mode.decay * (index === 0 ? 0.6 : index === 1 ? 0.4 : 0.25) + 0.2);
+      if (!(hold && index === 0)) osc.stop(now + mode.decay + 0.2);
       oscs.push(osc);
       gains.push(gain);
     }
-  }
-  // Gli altoparlanti dei telefoni non riproducono sotto ~300 Hz: la nota base sparirebbe e resterebbero solo
-  // i parziali acuti (suono sottile). Si aggiunge la stessa nota all'ottava superiore, piano: la consonanza non cambia.
-  const base = bowl.hz * pitchScale;
-  if (base < 300) {
-    let up = base;
-    while (up < 300) up *= 2;
-    const body = audio.createOscillator();
-    body.type = "sine";
-    body.frequency.value = up;
-    const bodyGain = audio.createGain();
-    const first = bowl.modes[0];
-    const bodyLevel = first.gain * 0.5 * bed * Math.min(1, Math.max(0.05, velocity));
-    const bodyEnd = first.decay * 0.6;
-    bodyGain.gain.setValueAtTime(FLOOR, now);
-    bodyGain.gain.exponentialRampToValueAtTime(bodyLevel, now + 0.04);
-    if (hold) bodyGain.gain.exponentialRampToValueAtTime(Math.max(bodyLevel * 0.72, FLOOR), now + 3.2);
-    else bodyGain.gain.exponentialRampToValueAtTime(FLOOR, now + bodyEnd);
-    body.connect(bodyGain);
-    bodyGain.connect(dest);
-    body.start(now);
-    if (!hold) body.stop(now + bodyEnd + 0.2);
-    oscs.push(body);
-    gains.push(bodyGain);
   }
   voices.set(id, { oscs, gains, choke: dest, startsAt: now });
 }
