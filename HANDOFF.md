@@ -39,6 +39,7 @@ Lingua dell'app e dell'utente: italiano. L'utente scrive in fretta, con molti re
 
 ## Vincoli dell'utente (da rispettare)
 - Non pubblicare né importare le registrazioni di riferimento: servono solo per spunti. `D:\CAMPANE\_to_delete\ref\ref.wav` (73 MB) non va mai committato (la cartella `_to_delete` è ignorata da git).
+- Audio di riferimento, solo per analisi e mai da pubblicare, in `D:\CAMPANE\_to_delete\ref\`: `ref.wav` (copia a 16 kHz del video DEEP RELAX, 40 min), `Incontro_al_suono_delle_campane_tibetane.ogg` (37 min) e `Suono_terapia_con_la_Campane_Tibetane.ogg` (73 min), questi due ridotti a mono 16 kHz. Il video originale è in `D:\UVT_Unica\video\Scaricati\`.
 - Non cancellare file dell'utente senza permesso (spostare in `_to_delete/`). Non fare commit o push se non richiesto.
 - Commit con data neutra: `GIT_AUTHOR_DATE` e `GIT_COMMITTER_DATE` = `AAAA-MM-GGT12:00:00+0000`. I primi 3 commit su GitHub mostrano ancora l'ora reale (00:24–01:04); riscriverli richiede un force push, che l'utente ha rifiutato.
 - Mai affermare di aver ascoltato l'audio. Dire sempre cosa è stato verificato e cosa no.
