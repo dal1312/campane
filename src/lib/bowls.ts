@@ -290,7 +290,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   warm.Q.value = 0.5;
   const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
   // filtro caldo: toglie la parte stridula dei parziali alti, piu aperto se si colpisce vicino al bordo
-  warm.frequency.value = Math.min(2600, Math.max(500, bowl.hz * pitchScale * (3.2 + 1.6 * bright)));
+  warm.frequency.value = Math.min(1800, Math.max(500, bowl.hz * pitchScale * (2.4 + 1.2 * bright)));
   dest.connect(warm);
   warm.connect(pan);
   pan.connect(output);
@@ -336,18 +336,18 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
       osc.detune.value = Math.sin(spot) * 4 * (index + 1) + (Math.random() - 0.5) * 3;
       const gain = audio.createGain();
       const level =
-        mode.gain * (index >= 2 ? 0.55 : 1) * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.4 + 0.5 * bright);
+        mode.gain * (index >= 2 ? 0.35 : index === 1 ? 0.7 : 1) * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.4 + 0.5 * bright);
       gain.gain.setValueAtTime(FLOOR, now);
       gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.035 : index === 1 ? 0.06 : 0.09));
       if (hold && index === 0) {
         gain.gain.exponentialRampToValueAtTime(Math.max(level * 0.72, FLOOR), now + 3.2);
       } else {
-        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay * (index < 2 ? 1.35 : 0.5));
+        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay * (index === 0 ? 0.6 : index === 1 ? 0.4 : 0.25));
       }
       osc.connect(gain);
       gain.connect(dest);
       osc.start(now);
-      if (!(hold && index === 0)) osc.stop(now + mode.decay * (index < 2 ? 1.35 : 0.5) + 0.2);
+      if (!(hold && index === 0)) osc.stop(now + mode.decay * (index === 0 ? 0.6 : index === 1 ? 0.4 : 0.25) + 0.2);
       oscs.push(osc);
       gains.push(gain);
     }
@@ -364,7 +364,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
     const bodyGain = audio.createGain();
     const first = bowl.modes[0];
     const bodyLevel = first.gain * 0.5 * bed * Math.min(1, Math.max(0.05, velocity));
-    const bodyEnd = first.decay * 1.35;
+    const bodyEnd = first.decay * 0.6;
     bodyGain.gain.setValueAtTime(FLOOR, now);
     bodyGain.gain.exponentialRampToValueAtTime(bodyLevel, now + 0.04);
     if (hold) bodyGain.gain.exponentialRampToValueAtTime(Math.max(bodyLevel * 0.72, FLOOR), now + 3.2);
