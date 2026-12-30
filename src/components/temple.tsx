@@ -57,7 +57,7 @@ function formatRemaining(ms: number) {
 export function Temple() {
   const [mode, setMode] = useState<"suona" | "ascolta">("suona");
   const [view, setView] = useState<"campana" | "pad">("pad");
-  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("profondo");
+  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("432");
   const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : 1;
   const shownHz = (hz: number) => Math.round(hz * pitchScale);
   useEffect(() => {
@@ -136,9 +136,9 @@ export function Temple() {
         path?: unknown;
         bowls?: unknown;
         view?: unknown;
-        pitch?: unknown;
+        tono?: unknown;
       };
-      if (prefs.pitch === "profondo" || prefs.pitch === "grave" || prefs.pitch === "432") setPitch(prefs.pitch);
+      if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "432") setPitch(prefs.tono);
       if (prefs.view === "campana" || prefs.view === "pad") setView(prefs.view);
       if (typeof prefs.volume === "number" && Number.isFinite(prefs.volume))
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
@@ -169,7 +169,7 @@ export function Temple() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, pitch }),
+        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, tono: pitch }),
       );
     } catch {
       /* Preferenze facoltative: l'audio continua anche se lo storage non è scrivibile. */

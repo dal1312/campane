@@ -352,6 +352,30 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
       gains.push(gain);
     }
   }
+  // Gli altoparlanti dei telefoni non riproducono sotto ~300 Hz: la nota base sparirebbe e resterebbero solo
+  // i parziali acuti (suono sottile). Si aggiunge la stessa nota all'ottava superiore, piano: la consonanza non cambia.
+  const base = bowl.hz * pitchScale;
+  if (base < 300) {
+    let up = base;
+    while (up < 300) up *= 2;
+    const body = audio.createOscillator();
+    body.type = "sine";
+    body.frequency.value = up;
+    const bodyGain = audio.createGain();
+    const first = bowl.modes[0];
+    const bodyLevel = first.gain * 0.5 * bed * Math.min(1, Math.max(0.05, velocity));
+    const bodyEnd = first.decay * 1.35;
+    bodyGain.gain.setValueAtTime(FLOOR, now);
+    bodyGain.gain.exponentialRampToValueAtTime(bodyLevel, now + 0.04);
+    if (hold) bodyGain.gain.exponentialRampToValueAtTime(Math.max(bodyLevel * 0.72, FLOOR), now + 3.2);
+    else bodyGain.gain.exponentialRampToValueAtTime(FLOOR, now + bodyEnd);
+    body.connect(bodyGain);
+    bodyGain.connect(dest);
+    body.start(now);
+    if (!hold) body.stop(now + bodyEnd + 0.2);
+    oscs.push(body);
+    gains.push(bodyGain);
+  }
   voices.set(id, { oscs, gains, choke: dest, startsAt: now });
 }
 
