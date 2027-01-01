@@ -71,12 +71,21 @@ function interior(kind) {
   const N=1024,C=N/2;let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
   function canvas(fill){const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle=fill;g.fillRect(0,0,N,N);return[c,g]}
   function blot(g,x,y,r,a,b){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,a);q.addColorStop(1,b);g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}
+  function dimples(g,b,count,rmin,rmax,amp){for(let i=0;i<count;i++){const px=R()*N,py=R()*N,r=rmin+R()*(rmax-rmin);const q=b.createRadialGradient(px,py,0,px,py,r);q.addColorStop(0,`rgba(255,255,255,${amp})`);q.addColorStop(.5,`rgba(255,255,255,${amp*.4})`);q.addColorStop(.85,`rgba(255,255,255,${amp*.05})`);q.addColorStop(1,'rgba(128,128,128,0)');b.fillStyle=q;b.fillRect(px-r,py-r,r*2,r*2);blot(g,px-r*.25,py-r*.25,r*.8,'rgba(40,22,6,.05)','rgba(40,22,6,0)');blot(g,px+r*.3,py+r*.3,r*.6,'rgba(255,228,170,.05)','rgba(255,228,170,0)')}}
   // le texture sono viste dall'alto: il centro dell'immagine è il fondo della campana
-  function hammered(){const[c,g]=canvas('#b98a50'),[h,b]=canvas('#808080');for(let y=0;y<N;y+=26)for(let x=0;x<N;x+=26){const px=x+(y/26%2)*13+(R()-.5)*22,py=y+(R()-.5)*22,r=11+R()*11;blot(b,px,py,r,'rgba(0,0,0,.32)','rgba(128,128,128,0)');blot(g,px-3,py-3,r,'rgba(255,225,170,.1)','rgba(255,225,170,0)');blot(g,px+4,py+4,r,'rgba(60,35,10,.1)','rgba(60,35,10,0)')}return{map:c,bump:h,bs:2,rough:.3}}
+  function hammered(){const[c,g]=canvas('#b98a50'),[h,b]=canvas('#808080');dimples(g,b,170,55,125,.32);return{map:c,bump:h,bs:1.2,rough:.3}}
+  function peened(){const[c,g]=canvas('#b08a58'),[h,b]=canvas('#808080');for(let i=0;i<26;i++)blot(g,R()*N,R()*N,120+R()*160,'rgba(255,235,190,.07)','rgba(255,235,190,0)');for(let i=0;i<46;i++)blot(g,R()*N,R()*N,90+R()*200,'rgba(42,26,10,.2)','rgba(42,26,10,0)');for(let i=0;i<10;i++)blot(g,R()*N,R()*N,40+R()*90,'rgba(70,95,70,.13)','rgba(70,95,70,0)');const sp=30;for(let y=-sp;y<N+sp;y+=sp*.87)for(let x=-sp;x<N+sp;x+=sp){const row=Math.round(y/(sp*.87)),px=x+(row%2)*sp/2+(R()-.5)*4,py=y+(R()-.5)*4,r=sp*.62;const q=b.createRadialGradient(px,py,0,px,py,r);q.addColorStop(0,'rgba(255,255,255,.26)');q.addColorStop(.6,'rgba(255,255,255,.09)');q.addColorStop(1,'rgba(128,128,128,0)');b.fillStyle=q;b.fillRect(px-r,py-r,r*2,r*2);blot(g,px-r*.2,py-r*.2,r*.7,'rgba(40,22,6,.07)','rgba(40,22,6,0)')}
+    // usura: annerimento sul fondo, striature circolari dello sfregamento, graffi sottili, aloni di dita, puntini di ossido
+    {const q=g.createRadialGradient(C,C,0,C,C,C*.62);q.addColorStop(0,'rgba(30,18,6,.3)');q.addColorStop(1,'rgba(30,18,6,0)');g.fillStyle=q;g.fillRect(0,0,N,N)}
+    for(let i=0;i<150;i++){const rr=60+R()*400,a0=R()*7,len=.3+R()*1.4;g.strokeStyle=R()>.4?'rgba(255,230,180,.16)':'rgba(30,18,6,.2)';g.lineWidth=.6+R()*1.4;g.beginPath();g.arc(C,C,rr,a0,a0+len);g.stroke();b.strokeStyle=R()>.5?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';b.lineWidth=1;b.beginPath();b.arc(C,C,rr,a0,a0+len);b.stroke()}
+    for(let i=0;i<120;i++){const x=R()*N,y=R()*N,an=R()*7,l=10+R()*60;g.strokeStyle=R()>.5?'rgba(255,235,195,.22)':'rgba(25,15,5,.25)';g.lineWidth=.6+R()*.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(an)*l,y+Math.sin(an)*l);g.stroke()}
+    for(let i=0;i<14;i++)blot(g,R()*N,R()*N,30+R()*60,'rgba(20,12,4,.16)','rgba(20,12,4,0)');
+    for(let i=0;i<260;i++){g.fillStyle=R()>.3?'rgba(25,15,5,.45)':'rgba(90,120,85,.35)';g.beginPath();g.arc(R()*N,R()*N,.6+R()*1.6,0,7);g.fill()}
+    return{map:c,bump:h,bs:1.5,rough:.36}}
   function turned(){const[c,g]=canvas('#b58a52'),[h,b]=canvas('#808080');for(let r=6;r<C*1.4;r+=5+R()*7){g.lineWidth=1+R()*3;g.strokeStyle=R()>.5?'rgba(255,230,180,.28)':'rgba(70,40,10,.3)';g.beginPath();g.arc(C,C,r,0,7);g.stroke();b.lineWidth=2;b.strokeStyle=R()>.5?'#999':'#666';b.beginPath();b.arc(C,C,r,0,7);b.stroke()}for(let i=0;i<60;i++)blot(g,R()*N,R()*N,40+R()*90,'rgba(60,40,15,.22)','rgba(60,40,15,0)');return{map:c,bump:h,bs:2,rough:.24}}
-  function aged(){const[c,g]=canvas('#9c7640'),[h,b]=canvas('#808080');for(let i=0;i<130;i++)blot(g,R()*N,R()*N,40+R()*130,'rgba(45,30,12,.5)','rgba(45,30,12,0)');for(let i=0;i<60;i++)blot(g,R()*N,R()*N,30+R()*110,'rgba(240,210,140,.35)','rgba(240,210,140,0)');for(let i=0;i<40;i++)blot(g,R()*N,R()*N,20+R()*50,'rgba(70,110,80,.28)','rgba(70,110,80,0)');for(let i=0;i<2600;i++){g.fillStyle='rgba(30,18,6,.6)';g.beginPath();g.arc(R()*N,R()*N,R()*3,0,7);g.fill()}for(let i=0;i<500;i++){const x=R()*N,y=R()*N,a=R()*7,l=8+R()*40;g.strokeStyle='rgba(255,232,185,.3)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();blot(b,x,y,16,'rgba(40,40,40,.5)','rgba(128,128,128,0)')}return{map:c,bump:h,bs:3,rough:.42}}
+  function aged(){const[c,g]=canvas('#9c7640'),[h,b]=canvas('#808080');for(let i=0;i<130;i++)blot(g,R()*N,R()*N,40+R()*130,'rgba(45,30,12,.5)','rgba(45,30,12,0)');for(let i=0;i<60;i++)blot(g,R()*N,R()*N,30+R()*110,'rgba(240,210,140,.35)','rgba(240,210,140,0)');for(let i=0;i<40;i++)blot(g,R()*N,R()*N,20+R()*50,'rgba(70,110,80,.28)','rgba(70,110,80,0)');for(let i=0;i<500;i++){const x=R()*N,y=R()*N,a=R()*7,l=8+R()*40;g.strokeStyle='rgba(255,232,185,.3)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}dimples(g,b,170,55,125,.3);return{map:c,bump:h,bs:1.2,rough:.34}}
   
-  const s = { martellato: hammered, tornito: turned, vissuto: aged }[kind]();
+  const s = { martellato: hammered, tornito: turned, vissuto: aged, battuto: peened }[kind]();
   const texture = (source, colour) => {
     const t = new THREE.CanvasTexture(source);
     t.anisotropy = 8;
@@ -125,7 +134,7 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
   { tint: "#eaddcc", r: 0.46, bm: 5, env: 0.75, lip: "#d6a566", inner: "#6e4c2a", skin: "ultabati" },
   { tint: "#fff1dc", r: 0.3, bm: 9, env: 1.15, lip: "#d9bd94", inner: "#8d7455", skin: "jambati" },
   { tint: "#ffe6cc", r: 0.13, bm: 0.3, env: 1.25, lip: "#ffc078", inner: "#b56a30", skin: "lingam" },
-  { tint: "#ffffff", r: 0.46, bm: 0.8, env: 0.95, lip: "#b9a264", inner: "#ffffff", aged: ["#a58c50", "#4a3b18", "#c9b477"], thin: true, lines: [0.86, 0.765, 0.735], ring: true },
+  { tint: "#ffffff", r: 0.46, bm: 0.8, env: 0.95, lip: "#b9a264", inner: "#ffffff", aged: ["#a58c50", "#4a3b18", "#c9b477"], thin: true, lines: [0.86, 0.765, 0.735] },
   { tint: "#ffffff", r: 0.4, bm: 1.6, env: 1.0, lip: "#c4ac84", inner: "#ffffff", aged: ["#b39873", "#4a3a28", "#e6d2ac"], lines: [0.84, 0.8, 0.76], thin: true },
   { tint: "#ffffff", r: 0.3, bm: 0.9, env: 1.1, lip: "#cdbb7a", inner: "#ffffff", aged: ["#b7a262", "#55471f", "#e8d996"], lines: [0.8], thin: true },
   { tint: "#ffffff", r: 0.3, bm: 0.5, env: 1.15, lip: "#c9b064", inner: "#b9a05c", aged: ["#bfa355", "#5a4618", "#ecd78e"], lines: [0.93, 0.905, 0.88], thin: true },
@@ -147,8 +156,8 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
   uv.setXY(v, x * k + 0.5, z * k + 0.5);
  }
  const [kind, tone] = [
-  ["martellato", "#a8947c"], ["martellato", "#fff4e0"], ["tornito", "#ffcfa8"], ["vissuto", "#d2c494"],
-  ["vissuto", "#e4dccb"], ["vissuto", "#f2f0c4"], ["vissuto", "#fff0c4"],
+  ["battuto", "#705a40"], ["battuto", "#cdbf9c"], ["tornito", "#cf8254"], ["battuto", "#ab8a60"],
+  ["battuto", "#d8b868"], ["battuto", "#c0977c"], ["battuto", "#9a9660"],
  ][i];
  const look = interior(kind);
  const inside = new THREE.Mesh(insideGeo, new THREE.MeshPhysicalMaterial({ color: tone, map: look.map, bumpMap: look.bump, bumpScale: look.bs, metalness: 0.95, roughness: look.rough, envMapIntensity: F.env, side: THREE.DoubleSide }));
@@ -490,7 +499,7 @@ export function Stage3D(props: {
       const w = cv.clientWidth, h = cv.clientHeight, a = w / h;
       size = `${w}x${h}`;
       rd.setSize(w, h, false);
-      const dist = (a < 1 ? 6.6 / Math.max(0.62, a) : 6.6) / zoom;
+      const dist = (a < 1 ? 5.4 / Math.max(0.62, a) : 5.4) / zoom;
       cam.position.set(Math.sin(az) * Math.cos(el) * dist, H * 0.5 + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
       cam.lookAt(0, H * 0.72, 0);
       cam.aspect = a;
@@ -583,16 +592,18 @@ export function Stage3D(props: {
 
       bowlG.traverse((o) => {
         const rest = o.userData.rest;
-        if (rest && (shake > 0.01 || o.userData.moved)) {
+        // il metallo non ondeggia: la superficie si muove solo quando c'è l'acqua
+        const amp = p.water ? shake : 0;
+        if (rest && (amp > 0.01 || o.userData.moved)) {
           const position = o.geometry.attributes.position, edge = o.userData.edge;
           for (let v = 0; v < position.count; v++) {
             const x = rest[v * 3], z = rest[v * 3 + 2], r = Math.hypot(x, z), a = Math.atan2(z, x);
             const wave = Math.sin(r * 30 + t * 16) * (0.35 + 0.65 * Math.abs(Math.cos(a * 2))) * Math.max(0, Math.min(1, (edge - r) * 6));
-            position.array[v * 3 + 1] = rest[v * 3 + 1] + (shake > 0.01 ? shake * 0.018 * wave : 0);
+            position.array[v * 3 + 1] = rest[v * 3 + 1] + (amp > 0.01 ? amp * 0.018 * wave : 0);
           }
           position.needsUpdate = true;
           o.geometry.computeVertexNormals();
-          o.userData.moved = shake > 0.01;
+          o.userData.moved = amp > 0.01;
         }
       });
       rd.render(sc, cam);
@@ -613,7 +624,15 @@ export function Stage3D(props: {
       aim(e);
       const hit = ray.intersectObject(bowlG, true).find((x) => x.object !== water && x.object.parent !== water);
       if (!hit) return null;
+      lastHeight = hit.point.y / H;
       return hit.point.y > H * 0.86 ? "bordo" : hit.point.y < H * 0.3 ? "fondo" : "pancia";
+    };
+    // forza del colpo: la pressione vera se il dispositivo la dà, altrimenti il punto toccato (bordo forte, fianco basso piano)
+    let lastHeight = 0.7, hitLevel = 0.75;
+    const levelFor = (e) => {
+      if (e.pointerType !== "mouse" && e.pressure > 0 && e.pressure !== 0.5) return 0.2 + 0.8 * e.pressure;
+      const k = Math.min(1, Math.max(0, (lastHeight - 0.2) / 0.7));
+      return 0.28 + 0.72 * k;
     };
     const pts = new Map();
     let mode = null, part = "pancia", px = 0, py = 0, pinch = 0, moved = 0, dampTimer = 0;
@@ -644,6 +663,7 @@ export function Stage3D(props: {
       moved = 0;
       if (found) {
         part = found;
+        hitLevel = levelFor(e);
         mode = "bowl";
         live.current.angleRef.current = angleAt(e);
         dampTimer = window.setTimeout(() => {
@@ -693,7 +713,7 @@ export function Stage3D(props: {
       if (mode === "bowl") {
         if (rubbing) stopRubbing();
         else if (e.type === "pointerup") {
-          const level = part === "bordo" ? 0.95 : 0.75;
+          const level = hitLevel;
           if (live.current.mallet) swing = { t: now(), done: false, level, part };
           else {
             ownHit = true;
@@ -751,5 +771,328 @@ rd.setAnimationLoop(null);
         </button>
       )}
     </>
+  );
+}
+
+/** Il Tavolo: tutte le campane insieme nella stessa scena 3D, in prospettiva, con l'acqua vera dentro. */
+export function TableScene(props: {
+  filled: boolean;
+  lit: Record<string, number>;
+  hz: (id: BowlId) => number;
+  onStrike: (id: BowlId, level: number, angle: number) => void;
+  onSlide: (id: BowlId) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tip = useRef<HTMLElement | null>(null);
+  const tipAt = useRef<((id: string) => void) | null>(null);
+  const tipTimer = useRef(0);
+  const live = useRef(props);
+  live.current = props;
+  const pulses = useRef<Record<string, number>>({});
+  const seen = useRef<Record<string, number>>({});
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    for (const [id, when] of Object.entries(props.lit)) {
+      if (when !== seen.current[id]) {
+        seen.current[id] = when;
+        pulses.current[id] = 1;
+        const el = tip.current;
+        if (el && tipAt.current) {
+          tipAt.current(id);
+          el.classList.add("on");
+          window.clearTimeout(tipTimer.current);
+          tipTimer.current = window.setTimeout(() => el.classList.remove("on"), 1600);
+        }
+      }
+    }
+  }, [props.lit]);
+
+  useEffect(() => {
+    const cv = canvasRef.current, box = host.current;
+    if (!cv || !box) return;
+    setBroken(false);
+    let three;
+    try {
+      three = createScene(cv);
+    } catch {
+      setBroken(true);
+      return;
+    }
+    const { rd, sc, cam, bowlG, mallet, build } = three;
+    mallet.visible = false;
+    const shadeMap = sc.children.find((o) => o.isMesh && o.geometry.type === "PlaneGeometry" && o.material.map);
+    const shadeTex = shadeMap?.material.map;
+    if (shadeMap) shadeMap.visible = false;
+    const R = 1;
+    const tableTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 512;
+      const g = c.getContext("2d");
+      const q = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+      q.addColorStop(0, "#0d0a08");
+      q.addColorStop(0.55, "#040302");
+      q.addColorStop(1, "#000000");
+      g.fillStyle = q;
+      g.fillRect(0, 0, 512, 512);
+      const tx = new THREE.CanvasTexture(c);
+      tx.colorSpace = THREE.SRGBColorSpace;
+      return tx;
+    })();
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), new THREE.MeshBasicMaterial({ map: tableTex }));
+    table.rotation.x = -Math.PI / 2;
+    table.position.y = -0.004;
+    sc.add(table);
+    const warm = new THREE.PointLight("#ffdcae", 50, 0, 2);
+    warm.position.set(0, 6.5, 2.5);
+    sc.add(warm);
+    const DROPS = 26;
+    const waterMaterial = new THREE.MeshBasicMaterial({ color: "#1c2a2c", transparent: true, opacity: 0.22, depthWrite: false });
+    const glintMaterial = new THREE.MeshStandardMaterial({ color: "#000000", metalness: 0, roughness: 0.04, envMapIntensity: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const items = BOWLS.map((bowl, i) => {
+      const b = build(i);
+      const wrap = new THREE.Group();
+      const k = R / b.r;
+      wrap.scale.setScalar(k);
+      wrap.userData.index = i;
+      wrap.add(b.g);
+      if (shadeTex) {
+        const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 1, depthWrite: false }));
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.002;
+        shadow.scale.setScalar(b.r * 1.25);
+        wrap.add(shadow);
+      }
+      // acqua: un disco alla quota del pelo libero, largo quanto l'interno
+      let water = null, rest = null, radius = 1;
+      const inside = b.g.children.find((o) => o.userData.rest);
+      if (inside) {
+        const r0 = inside.userData.rest;
+        let low = Infinity, high = -Infinity;
+        for (let v = 1; v < r0.length; v += 3) {
+          low = Math.min(low, r0[v]);
+          high = Math.max(high, r0[v]);
+        }
+        const level = low + (high - low) * 0.6;
+        let gap = Infinity;
+        for (let v = 0; v < r0.length; v += 3) {
+          const d = Math.abs(r0[v + 1] - level);
+          if (d < gap) {
+            gap = d;
+            radius = Math.hypot(r0[v], r0[v + 2]);
+          }
+        }
+        const disc = new THREE.RingGeometry(0.001, radius * 0.995, 112, 36);
+        rest = disc.attributes.position.array.slice();
+        water = new THREE.Mesh(disc, waterMaterial);
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = level * b.g.scale.y;
+        water.scale.set(b.g.scale.x, b.g.scale.x, 1);
+        water.add(new THREE.Mesh(disc, glintMaterial));
+        water.visible = false;
+        wrap.add(water);
+      }
+      bowlG.add(wrap);
+      const dropPos = new Float32Array(DROPS * 3), dropSpeed = new Float32Array(DROPS * 3);
+      dropPos.fill(-50);
+      const dropGeo = new THREE.BufferGeometry();
+      dropGeo.setAttribute("position", new THREE.BufferAttribute(dropPos, 3));
+      const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: "#d8ecf0", size: 0.04, transparent: true, opacity: 0.9, depthWrite: false }));
+      drops.frustumCulled = false;
+      wrap.add(drops);
+      return { id: bowl.id, wrap, k, h: b.h, r: b.r, water, rest, radius, loud: 0, flat: true, dropPos, dropSpeed, dropGeo, drops, level: water ? water.position.y : 0, rw: water ? radius * b.g.scale.x : 1 };
+    });
+    const ray = new THREE.Raycaster();
+    const look = new THREE.Vector3();
+    let rows = [];
+    let w = 1, hgt = 1;
+
+    const layout = () => {
+      w = Math.max(1, box.clientWidth);
+      hgt = Math.max(1, box.clientHeight);
+      rd.setPixelRatio(Math.min(devicePixelRatio, 2));
+      rd.setSize(w, hgt, false);
+      cam.aspect = w / hgt;
+      rows = cam.aspect >= 0.85 ? [[0, 1, 2, 6], [3, 4, 5]] : [[0, 1, 2], [3, 4, 5], [6]];
+      const wide = cam.aspect >= 0.85;
+      const gapX = 2.3, gapZ = wide ? 2.7 : 3.0;
+      rows.forEach((row, r) => {
+        row.forEach((index, c) => {
+          items[index].wrap.position.set((c - (row.length - 1) / 2) * gapX, 0, (r - (rows.length - 1) / 2) * gapZ);
+        });
+      });
+      const tilt = wide ? 0.82 : 1.1;
+      const pts = [];
+      items.forEach((item) => {
+        const p = item.wrap.position;
+        for (const dx of [-R, R]) for (const dz of [-R, R]) for (const y of [0, item.h * item.k]) pts.push(new THREE.Vector3(p.x + dx, y, p.z + dz));
+      });
+      const fits = (d) => {
+        cam.position.set(0, Math.sin(tilt) * d + 0.3, Math.cos(tilt) * d);
+        look.set(0, 0.3, 0);
+        cam.lookAt(look);
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld(true);
+        return pts.every((q) => {
+          const n = q.clone().project(cam);
+          return Math.abs(n.x) <= 0.99 && Math.abs(n.y) <= 0.97;
+        });
+      };
+      let d = 4;
+      while (d < 90 && !fits(d)) d += 0.25;
+      fits(d);
+      cam.updateMatrixWorld(true);
+    };
+    tipAt.current = (id) => {
+      const item = items.find((x) => x.id === id);
+      const el = tip.current;
+      if (!item || !el) return;
+      const p = item.wrap.position;
+      const n = new THREE.Vector3(p.x, item.h * item.k + 0.12, p.z).project(cam);
+      el.style.transform = `translate(${((n.x + 1) / 2) * w}px, ${((1 - n.y) / 2) * hgt}px) translate(-50%, -100%)`;
+      el.querySelector("strong").textContent = BOWLS.find((x) => x.id === id).name;
+      el.querySelector("em").textContent = `${live.current.hz(id)} Hz`;
+    };
+    const watcher = new ResizeObserver(layout);
+    watcher.observe(box);
+    layout();
+
+    let raf = 0, last = performance.now();
+    const tick = (now) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+      const on = live.current.filled;
+      for (const item of items) {
+        const pulse = pulses.current[item.id] ?? 0;
+        if (pulse > 0) pulses.current[item.id] = Math.max(0, pulse - dt * 2.4);
+        const heard = bowlLevel(item.id) ** 0.35;
+        item.loud += (heard - item.loud) * (heard > item.loud ? 0.5 : 0.04);
+        const { water, rest, radius } = item;
+        if (!water) continue;
+        water.visible = on;
+        item.drops.visible = on;
+        if (!on) continue;
+        {
+          let spawn = item.loud > 0.3 ? Math.round((item.loud - 0.3) * 10) : 0;
+          const { dropPos, dropSpeed } = item;
+          for (let n = 0; n < DROPS; n++) {
+            const o = n * 3;
+            if (dropPos[o + 1] > item.level - 0.001) {
+              dropSpeed[o + 1] -= 3.2 * dt;
+              for (let a = 0; a < 3; a++) dropPos[o + a] += dropSpeed[o + a] * dt;
+            } else if (spawn > 0) {
+              spawn -= 1;
+              const angle = Math.floor(Math.random() * 4) * (Math.PI / 2) + (Math.random() - 0.5) * 0.5;
+              const rr = item.rw * (0.78 + Math.random() * 0.16);
+              dropPos[o] = Math.cos(angle) * rr;
+              dropPos[o + 1] = item.level;
+              dropPos[o + 2] = Math.sin(angle) * rr;
+              dropSpeed[o] = -Math.cos(angle) * 0.18 * Math.random();
+              dropSpeed[o + 1] = (0.35 + Math.random() * 0.55) * item.loud;
+              dropSpeed[o + 2] = -Math.sin(angle) * 0.18 * Math.random();
+            } else dropPos[o + 1] = -50;
+          }
+          item.dropGeo.attributes.position.needsUpdate = true;
+        }
+        if (item.loud < 0.012) {
+          if (!item.flat) {
+            const position = water.geometry.attributes.position;
+            for (let v = 0; v < position.count; v++) position.array[v * 3 + 2] = 0;
+            position.needsUpdate = true;
+            water.geometry.computeVertexNormals();
+            item.flat = true;
+          }
+          continue;
+        }
+        item.flat = false;
+        const position = water.geometry.attributes.position;
+        for (let v = 0; v < position.count; v++) {
+          const x = rest[v * 3], y = rest[v * 3 + 1];
+          const r = Math.hypot(x, y) / radius, angle = Math.atan2(y, x);
+          const edge = Math.min(1, (1 - r) * 8);
+          const lobes = Math.cos(angle * 4) * r ** 3 * Math.sin(t * 23);
+          const ripples = Math.sin(r * 34 - t * 17) * (1 - r * 0.5);
+          const buzz = Math.sin(r * 52 - t * 38) * Math.abs(Math.cos(angle * 2)) * r ** 4;
+          position.array[v * 3 + 2] = 4.6 * item.loud * edge * (0.05 * lobes + 0.024 * Math.sin(r * 24 - t * 13) * (1 - r * 0.4) + 0.006 * ripples + 0.014 * buzz);
+        }
+        position.needsUpdate = true;
+        water.geometry.computeVertexNormals();
+      }
+      rd.render(sc, cam);
+    };
+    raf = requestAnimationFrame(tick);
+
+    // tocco: quale campana e con che forza (pressione vera, altrimenti il punto toccato: bordo forte, fianco piano)
+    const pick = (e) => {
+      const rect = cv.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1)), cam);
+      let best = null;
+      for (const item of items) {
+        const hit = ray.intersectObject(item.wrap, true).find((x) => x.object !== item.water && x.object.parent !== item.water);
+        if (hit && (!best || hit.distance < best.hit.distance)) best = { item, hit };
+      }
+      if (!best) return null;
+      const local = best.item.wrap.worldToLocal(best.hit.point.clone());
+      const height = Math.min(1, Math.max(0, (local.y - 0) / best.item.h));
+      const level =
+        e.pointerType !== "mouse" && e.pressure > 0 && e.pressure !== 0.5
+          ? 0.2 + 0.8 * e.pressure
+          : 0.28 + 0.72 * Math.min(1, Math.max(0, (height - 0.2) / 0.7));
+      return { id: best.item.id, level, angle: Math.atan2(local.z, local.x) };
+    };
+    let dragging = false, lastId = null;
+    const down = (e) => {
+      const hit = pick(e);
+      dragging = true;
+      cv.setPointerCapture?.(e.pointerId);
+      lastId = hit?.id ?? null;
+      if (hit) live.current.onStrike(hit.id, hit.level, hit.angle);
+    };
+    const move = (e) => {
+      if (!dragging) return;
+      const hit = pick(e);
+      if (!hit || hit.id === lastId) return;
+      lastId = hit.id;
+      live.current.onSlide(hit.id);
+    };
+    const up = () => {
+      dragging = false;
+      lastId = null;
+    };
+    cv.addEventListener("pointerdown", down);
+    cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+    const menu = (e) => e.preventDefault();
+    cv.addEventListener("contextmenu", menu);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      watcher.disconnect();
+      cv.removeEventListener("pointerdown", down);
+      cv.removeEventListener("pointermove", move);
+      cv.removeEventListener("pointerup", up);
+      cv.removeEventListener("pointercancel", up);
+      cv.removeEventListener("contextmenu", menu);
+      tableTex.dispose();
+      waterMaterial.dispose();
+      glintMaterial.dispose();
+      items.forEach((item) => item.wrap.traverse((o) => { if (o !== item.water) { o.geometry?.dispose(); o.material?.dispose?.(); } }));
+      rd.dispose();
+    };
+  }, []);
+
+  return (
+    <div ref={host} className="tv-stage">
+      <canvas ref={canvasRef} className="tv-canvas" role="img" aria-label="Le sette campane sul tavolo, viste in prospettiva: tocca una campana per suonarla" />
+      {broken ? <p className="tv-broken">Il 3D non è disponibile su questo dispositivo.</p> : null}
+      <span ref={(el) => { tip.current = el; }} className="tv-tip" aria-hidden="true">
+        <strong />
+        <em />
+      </span>
+    </div>
   );
 }

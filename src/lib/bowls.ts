@@ -48,8 +48,8 @@ export const BOWLS = [
     impact: 0.055,
     modes: [
       { ratio: 1, gain: 0.48, decay: 22, beatHz: 0.58 },
-      { ratio: 3.18, gain: 0.17, decay: 15, beatHz: 0.82 },
-      { ratio: 4.92, gain: 0.055, decay: 7 },
+      { ratio: 2.5, gain: 0.17, decay: 15, beatHz: 0.82 },
+      { ratio: 3.9, gain: 0.04, decay: 7 },
       { ratio: 7.72, gain: 0.02, decay: 3.8 },
     ] satisfies BowlMode[],
   },
@@ -114,8 +114,11 @@ export type BowlId = (typeof BOWLS)[number]["id"];
 export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
   if (scale === 0) return SEVEN_NOTES[bowl.id];
   if (bowl.id === "naga" && scale === 0.5) return 305;
-  // Lingam: alle tonalità gravi scendeva sotto i 150 Hz e suonava cupa e di legno; la si alza di una terza (5:4).
-  if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * 1.25;
+  // Lingam: nella registrazione di riferimento le note di base stanno tra 240 e 330 Hz (nessuna sotto i 230):
+  // a 144 Hz suonava cupa e di legno. A "Grave" sale a 240 Hz, nelle altre tonalità gravi resta più alta di prima.
+  // Ultabati: a 72 Hz non si sente quasi, solo un rombo cupo; nelle tonalità gravi non scende sotto i 150 Hz.
+  if (bowl.id === "ultabati" && scale < 1) return Math.max(bowl.hz * scale, 150);
+  if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * (scale <= 0.5 ? 5 / 3 : 1.25);
   return bowl.hz * scale;
 }
 
@@ -123,7 +126,7 @@ export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
 const SOFT_STRIKE: BowlMode[] = [
   { ratio: 1, gain: 0.5, decay: 20, beatHz: 0.6 },
   { ratio: 2.71, gain: 0.14, decay: 9, beatHz: 0.9 },
-  { ratio: 5.12, gain: 0.025, decay: 3, beatHz: 1.3 },
+  { ratio: 3.9, gain: 0.035, decay: 3, beatHz: 1.3 },
 ];
 export const STRIKE_SECONDS = 20;
 
@@ -366,7 +369,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
   const strength = Math.min(1, Math.max(0.05, velocity));
-  tickGain.gain.value = MALLETS[malletKind].tick * strength * bed;
+  tickGain.gain.value = MALLETS[malletKind].tick * strength ** 2 * bed;
   noise.connect(tick);
   tick.connect(tickGain);
   tickGain.connect(dest);
@@ -384,11 +387,14 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
       osc.frequency.value = fundamental * mode.ratio + tone.offset;
       osc.detune.value = Math.sin(spot) * 4 * (index + 1);
       const gain = audio.createGain();
+      // colpo piano: meno volume, molto meno parziali acuti e attacco più lento; colpo forte: pieno e luminoso
+      const dynamics = index === 0 ? strength ** 1.4 : strength ** 2.4;
+      const attack = MALLETS[malletKind].attack * (1 + 1.4 * (1 - strength));
       const level =
-        mode.gain * PART_TONE[part][index]! * (index === 0 ? 1 : MALLETS[malletKind].bright) * tone.share * bed * strength * (index === 0 ? 1 : 0.45 + 0.65 * bright);
+        mode.gain * PART_TONE[part][index]! * (index === 0 ? 1 : MALLETS[malletKind].bright) * tone.share * bed * dynamics * (index === 0 ? 1 : 0.45 + 0.65 * bright);
       const sustained = hold && index === 0;
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + MALLETS[malletKind].attack);
+      gain.gain.exponentialRampToValueAtTime(Math.max(level, FLOOR), now + attack);
       gain.gain.exponentialRampToValueAtTime(
         sustained ? Math.max(level * 0.72, FLOOR) : FLOOR,
         now + (sustained ? 3.2 : mode.decay),

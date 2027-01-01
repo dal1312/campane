@@ -592,16 +592,16 @@ export function Temple() {
         {tab === "campane" && (
           <div className="n-play">
             <h1>{bowl.name}</h1>
-            <p>Campana tibetana · {shownHz(bowl)} Hz</p>
-            <p aria-live="polite">
-              {done
-                ? "Il silenzio, con una dissolvenza di otto secondi."
-                : programStarted
-                  ? `In ascolto${endless ? " · continuo" : ""}${time ? ` · ${pausedAt ? "in pausa " : ""}${time}` : ""}`
-                  : time
-                    ? `Residuo ${time}`
-                    : `Colpi di oggi: ${hitsToday}`}
-            </p>
+            <p>{shownHz(bowl)} Hz</p>
+            {(done || programStarted || time) && (
+              <p aria-live="polite">
+                {done
+                  ? "Il silenzio, con una dissolvenza di otto secondi."
+                  : programStarted
+                    ? `In ascolto${endless ? " · continuo" : ""}${time ? ` · ${pausedAt ? "in pausa " : ""}${time}` : ""}`
+                    : `Residuo ${time}`}
+              </p>
+            )}
             <div className="n-stage">
               <Stage3D
                 bowl={selected}
@@ -708,6 +708,7 @@ export function Temple() {
         {tab === "impostazioni" && (
           <div className="n-box">
             <h1>Impostazioni</h1>
+            <div className="n-groups">
             <details className="n-grp" open>
               <summary>Suono</summary>
               <div className="n-vol">
@@ -802,6 +803,7 @@ export function Temple() {
                   </div>
                 )}
             </details>
+            </div>
           </div>
         )}
       </div>
