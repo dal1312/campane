@@ -245,6 +245,13 @@ function context(): AudioContext {
     const AC =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    // iPhone: senza questo il tasto laterale del silenzioso e il volume delle suonerie zittiscono le campane
+    try {
+      const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = "playback";
+    } catch {
+      /* non supportato */
+    }
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = masterLevel;
@@ -264,7 +271,8 @@ function context(): AudioContext {
     damp.type = "lowpass";
     damp.frequency.value = 1800;
     const room = ctx.createConvolver();
-    room.buffer = makeImpulse(ctx, 3.4);
+    // telefono: coda del riverbero più corta, meno calcolo e niente gracchiare
+    room.buffer = makeImpulse(ctx, window.matchMedia?.("(pointer: coarse)").matches ? 1.9 : 3.4);
     const roomGain = ctx.createGain();
     roomGain.gain.value = 0.16;
     // Altoparlanti piccoli: le campane salgono di circa 4 dB. Il limitatore e morbido (ginocchio largo, rapporto basso) per non distorcere i suoni lunghi.
