@@ -127,6 +127,8 @@ export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
     if (bowl.id === "lingam") return 302.4;
     if (bowl.id === "ultabati") return 181.44;
   }
+  // Telefono: Jambati a 151 Hz si perde negli altoparlanti piccoli; a 201,6 Hz sta in quinta con Thadobati (302,4) e in terza con Lingam (252).
+  if (scale === 0.7 && bowl.id === "jambati") return 201.6;
   if (bowl.id === "ultabati" && scale < 1) return Math.max(bowl.hz * scale, 150);
   if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * (scale <= 0.5 ? 5 / 3 : 1.25);
   return bowl.hz * scale;
