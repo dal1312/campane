@@ -137,8 +137,8 @@ export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
 // Colpo "feltro morbido": attacco breve, coda lunga, pochi parziali con battimento.
 const SOFT_STRIKE: BowlMode[] = [
   { ratio: 1, gain: 0.5, decay: 20, beatHz: 0.6 },
-  { ratio: 2.71, gain: 0.14, decay: 9, beatHz: 0.9 },
-  { ratio: 3.9, gain: 0.035, decay: 3, beatHz: 1.3 },
+  { ratio: 2.71, gain: 0.85, decay: 14, beatHz: 0.9 },
+  { ratio: 3.9, gain: 0.25, decay: 5, beatHz: 1.3 },
 ];
 export const STRIKE_SECONDS = 20;
 
