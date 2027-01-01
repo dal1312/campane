@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Stage3D, useBowlThumbs, useGroupArt, type StrikePart } from "@/components/stage-3d";
 import "@/night.css";
@@ -826,6 +827,9 @@ export function Temple() {
             {id[0]!.toUpperCase() + id.slice(1)}
           </button>
         ))}
+        <Link to="/tavolo" className="n-tabs-link">
+          Tavolo
+        </Link>
       </nav>
     </main>
   );

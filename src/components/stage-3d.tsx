@@ -248,6 +248,50 @@ export function useBowlThumbs() {
   return list;
 }
 
+let topThumbs: string[] | null = null;
+/** Le sette campane viste dall'alto, rese dallo stesso 3D: ognuna riempie il quadro allo stesso modo, così le immagini hanno tutte la stessa dimensione. */
+export function useTopThumbs() {
+  const [list, setList] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    const render = async () => {
+      if (!topThumbs) {
+        try {
+          const canvas = document.createElement("canvas");
+          const { rd, sc, cam, bowlG, mallet, build } = createScene(canvas);
+          rd.setPixelRatio(1);
+          rd.setSize(320, 320, false);
+          mallet.visible = false;
+          BOWLS.forEach((_, i) => build(i));
+          await Promise.all(pending);
+          topThumbs = BOWLS.map((_, i) => {
+            const b = build(i);
+            bowlG.clear();
+            bowlG.add(b.g);
+            const dist = Math.max(1.2, b.r * 1.12) / Math.tan((14 * Math.PI) / 180) + b.h * 0.4;
+            cam.position.set(0, dist, 0.001);
+            cam.lookAt(0, b.h * 0.4, 0);
+            cam.aspect = 1;
+            cam.updateProjectionMatrix();
+            rd.render(sc, cam);
+            return canvas.toDataURL();
+          });
+          rd.dispose();
+          rd.forceContextLoss();
+        } catch {
+          topThumbs = [];
+        }
+      }
+      if (active) setList(topThumbs);
+    };
+    void render();
+    return () => {
+      active = false;
+    };
+  }, []);
+  return list;
+}
+
 const art = new Map<string, string>();
 /** Illustrazioni delle schede: le campane di ogni percorso o brano, rese insieme. */
 export function useGroupArt(groups: BowlId[][]) {

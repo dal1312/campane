@@ -41,8 +41,9 @@ html, body { background: #000; }
 @media (max-width: 380px) { .n-art { flex-basis: 84px; height: 68px; } }
 .n-compose label { display: block; margin-top: 10px; }
 .n-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.n-tabs { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid #ffffff10; }
+.n-tabs { display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid #ffffff10; }
 .n-app .n-tabs button { background: none; color: var(--mu); padding: 8px 2px; }
+.n-app .n-tabs .n-tabs-link { color: var(--mu); padding: 8px 2px; text-align: center; text-decoration: none; align-self: center; }
 .n-app .n-tabs button.is-on { color: var(--g); box-shadow: none; }
 .n-app .n-dim { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 0; background: #000; color: #4a453d; font: 300 40px var(--font-display); }
 .n-dim small { font: 12px var(--font-sans); }
