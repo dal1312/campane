@@ -338,14 +338,14 @@ export function Stage3D(props: {
       return;
     }
     const { rd, sc, cam, bowlG, mallet, build } = three;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let H = 0.7, RM = 1, cur = "", size = "";
     let az = 0, el = 0.52, zoom = 1, hitT = -9, hitV = 0, seenHits = live.current.hits, ownHit = false;
     let dressed = "", lastFrame = 0;
     let seenRequest = live.current.request;
     const built = new Map();
     // acqua limpida, solo su richiesta: disco largo quanto l'interno alla quota del pelo libero
-    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#1d4a63", metalness: 0.1, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, transparent: true, opacity: 0.55, depthWrite: false });
+    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#ffffff", vertexColors: true, metalness: 0.1, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, transparent: true, opacity: 0.68, depthWrite: false });
+    const deepColor = new THREE.Color("#1d4a63");
     let water = null, waterRest = null, waterRadius = 1, loud = 0;
     // gocce che saltano dai quattro ventri della vibrazione
     const DROPS = 140;
@@ -398,6 +398,9 @@ export function Stage3D(props: {
       waterRadius = radius;
       const disc = new THREE.RingGeometry(0.001, radius * 0.995, 128, 40);
       waterRest = disc.attributes.position.array.slice();
+      disc.setAttribute("color", new THREE.BufferAttribute(new Float32Array(disc.attributes.position.count * 3), 3));
+      const deep = new THREE.Color("#1d4a63"), paint = disc.attributes.color;
+      for (let v = 0; v < paint.count; v++) paint.setXYZ(v, deep.r, deep.g, deep.b);
       water = new THREE.Mesh(disc, waterMaterial);
       water.rotation.x = -Math.PI / 2;
       water.position.y = level * group.g.scale.y;
@@ -501,14 +504,16 @@ export function Stage3D(props: {
       }
       const k = t - hitT, energy = Math.exp(-k * 0.9) * hitV;
             // onde che corrono dal bordo verso il fondo, finché la campana vibra
-      const shake = calm ? 0 : Math.min(1, energy + (rubbing ? 0.6 : 0));
+      // acqua e vibrazione sono la risposta al colpo: si muovono anche con le animazioni di sistema ridotte
+      const shake = Math.min(1, energy + (rubbing ? 0.6 : 0));
       if (water) {
         water.visible = p.water;
         // segue il suono reale: sale subito al colpo, cala con la risonanza
-        const heard = Math.max(bowlLevel(), rubbing ? 0.7 : 0);
+        // radice: anche la coda debole del suono resta visibile
+        const heard = Math.max(Math.sqrt(bowlLevel()), rubbing ? 0.8 : 0);
         loud += (heard - loud) * (heard > loud ? 0.5 : 0.08);
-        drops.visible = p.water && !calm;
-        if (p.water && !calm) {
+        drops.visible = p.water;
+        if (p.water) {
           const position = water.geometry.attributes.position;
           for (let v = 0; v < position.count; v++) {
             const x = waterRest[v * 3], y = waterRest[v * 3 + 1];
@@ -517,9 +522,15 @@ export function Stage3D(props: {
             const lobes = Math.cos(angle * 4) * r ** 3 * Math.sin(t * 23);
             const ripples = Math.sin(r * 34 - t * 17) * (1 - r * 0.5);
             const fine = Math.sin(r * 55 + angle * 8) * Math.sin(t * 31) * r * r;
-            position.array[v * 3 + 2] = 0.002 * Math.sin(r * 12 - t * 2) + loud * edge * (0.035 * lobes + 0.016 * ripples + 0.01 * fine);
+            const wave = loud * edge * (0.07 * lobes + 0.035 * Math.sin(r * 24 - t * 12) * (1 - r * 0.4) + 0.008 * ripples + 0.012 * fine);
+            position.array[v * 3 + 2] = 0.002 * Math.sin(r * 12 - t * 2) + wave;
+            // creste chiare e cavi scuri: le onde si leggono anche senza riflessi
+            const crest = Math.max(-1, Math.min(1, wave * 28));
+            const foam = Math.max(0, crest) ** 2;
+            water.geometry.attributes.color.setXYZ(v, deepColor.r + foam * 0.55, deepColor.g + foam * 0.75 + crest * 0.02, deepColor.b + foam * 0.8 + crest * 0.04);
           }
           position.needsUpdate = true;
+          water.geometry.attributes.color.needsUpdate = true;
           water.geometry.computeVertexNormals();
           splash(loud, Math.min(0.05, t - lastFrame));
         }
