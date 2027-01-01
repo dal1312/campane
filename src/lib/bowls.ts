@@ -233,6 +233,16 @@ function context(): AudioContext {
     room.buffer = makeImpulse(ctx, 3.4);
     const roomGain = ctx.createGain();
     roomGain.gain.value = 0.16;
+    // Altoparlanti piccoli: le campane salgono di circa 8 dB, un limitatore evita la distorsione.
+    const phone = window.matchMedia?.("(pointer: coarse)").matches;
+    const boost = ctx.createGain();
+    boost.gain.value = phone ? 2.6 : 1;
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -3;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.003;
+    limit.release.value = 0.25;
     master.connect(comp);
     master.connect(room);
     room.connect(roomGain);
@@ -242,7 +252,9 @@ function context(): AudioContext {
     damp.connect(feedback);
     feedback.connect(delay);
     damp.connect(comp);
-    comp.connect(ctx.destination);
+    comp.connect(boost);
+    boost.connect(limit);
+    limit.connect(ctx.destination);
     bed.connect(ctx.destination);
   }
   return ctx;
