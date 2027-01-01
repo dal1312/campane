@@ -398,15 +398,15 @@ export function Stage3D(props: {
     const built = new Map();
     // acqua limpida, solo su richiesta: disco largo quanto l'interno alla quota del pelo libero
     // acqua limpida e leggera: un velo appena azzurro, più i riflessi sommati sopra (senza passaggi grafici extra)
-    const waterMaterial = new THREE.MeshBasicMaterial({ color: "#5fb4c8", transparent: true, opacity: 0.16, depthWrite: false });
-    const glintMaterial = new THREE.MeshStandardMaterial({ color: "#000000", metalness: 0, roughness: 0.04, envMapIntensity: 5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const waterMaterial = new THREE.MeshBasicMaterial({ color: "#1c2a2c", transparent: true, opacity: 0.22, depthWrite: false });
+    const glintMaterial = new THREE.MeshStandardMaterial({ color: "#000000", metalness: 0, roughness: 0.04, envMapIntensity: 7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     let water = null, waterRest = null, waterRadius = 1, loud = 0;
     // gocce che saltano dai quattro ventri della vibrazione
     const DROPS = 140;
     const dropPos = new Float32Array(DROPS * 3), dropSpeed = new Float32Array(DROPS * 3);
     const dropGeo = new THREE.BufferGeometry();
     dropGeo.setAttribute("position", new THREE.BufferAttribute(dropPos, 3));
-    const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: "#cfeeff", size: 0.022, transparent: true, opacity: 0.85, depthWrite: false }));
+    const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: "#d8ecf0", size: 0.03, transparent: true, opacity: 0.9, depthWrite: false }));
     drops.frustumCulled = false;
     sc.add(drops);
     dropPos.fill(-50);
@@ -580,7 +580,7 @@ export function Stage3D(props: {
             const fine = Math.sin(r * 55 + angle * 8) * Math.sin(t * 31) * r * r;
             // vibrazione fitta che nasce dalle pareti, dove il metallo si muove nei quattro ventri
             const buzz = Math.sin(r * 52 - t * 38) * Math.abs(Math.cos(angle * 2)) * r ** 4 + Math.sin(angle * 28) * Math.sin(t * 44) * r ** 8;
-            const wave = 1.5 * loud * edge * (0.05 * lobes + 0.024 * Math.sin(r * 24 - t * 13) * (1 - r * 0.4) + 0.006 * ripples + 0.014 * buzz + 0.006 * fine);
+            const wave = 3.2 * loud * edge * (0.05 * lobes + 0.024 * Math.sin(r * 24 - t * 13) * (1 - r * 0.4) + 0.006 * ripples + 0.014 * buzz + 0.006 * fine);
             position.array[v * 3 + 2] = 0.002 * Math.sin(r * 12 - t * 2) + wave;
           }
           position.needsUpdate = true;
