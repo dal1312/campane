@@ -220,18 +220,25 @@ export function useGroupArt(groups: BowlId[][]) {
         BOWLS.forEach((_, i) => build(i));
         await Promise.all(pending);
         // davanti al centro la prima, le altre due più indietro ai lati
-        const spots = [[0, 0.45, 1], [-1.05, -0.55, 0.86], [1.1, -0.6, 0.8]];
+        // [verso x, verso z, scala]: la distanza dal centro dipende dai raggi, così non si compenetrano
+        const spots = [[0, 0, 1], [-0.64, -0.77, 0.86], [0.64, -0.77, 0.8]];
         for (const id of missing) {
           bowlG.clear();
+          let front = 0, width = 0;
           id.split("+").forEach((bowlId, n) => {
             const b = build(BOWLS.findIndex((item) => item.id === bowlId));
             const [x, z, s] = spots[n];
-            b.g.position.set(x, 0, z);
+            const radius = b.r * s * 1.07;
+            if (n === 0) front = radius;
+            const gap = n === 0 ? 0 : front + radius + 0.06;
+            b.g.position.set(x * gap, 0, 0.7 + z * gap);
             b.g.scale.multiplyScalar(s);
             bowlG.add(b.g);
+            width = Math.max(width, Math.abs(x * gap) + radius);
           });
           cam.aspect = 320 / 260;
-          cam.position.set(0, 3.1, 5.9);
+          const dist = Math.max(6.6, width / 0.3);
+          cam.position.set(0, 0.35 + dist * 0.42, dist * 0.9);
           cam.lookAt(0, 0.35, 0);
           cam.updateProjectionMatrix();
           rd.render(sc, cam);
