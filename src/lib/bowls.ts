@@ -174,16 +174,16 @@ const ambientLoading = new Set<AmbientKind>();
 let ambientWanted = false;
 const voices = new Map<BowlId, Voice>();
 
-let meter: AnalyserNode | null = null;
-let meterData: Float32Array<ArrayBuffer> | null = null;
+const meters = new Map<BowlId, { node: AnalyserNode; data: Float32Array<ArrayBuffer> }>();
 
-/** Intensità (0-1) del suono delle campane in questo istante: muove l'acqua. */
-export function bowlLevel() {
-  if (!meter || !meterData) return 0;
-  meter.getFloatTimeDomainData(meterData);
+/** Intensità (0-1) del suono di UNA campana in questo istante: muove l'acqua di quella campana, finché risuona. */
+export function bowlLevel(id: BowlId) {
+  const entry = meters.get(id);
+  if (!entry) return 0;
+  entry.node.getFloatTimeDomainData(entry.data);
   let sum = 0;
-  for (const value of meterData) sum += value * value;
-  return Math.min(1, Math.sqrt(sum / meterData.length) / 0.12);
+  for (const value of entry.data) sum += value * value;
+  return Math.min(1, Math.sqrt(sum / entry.data.length) / 0.12);
 }
 const sustaining = new Set<BowlId>();
 let masterLevel = 0.72;
@@ -338,12 +338,10 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
   pan.pan.value = Math.cos(spot) * 0.4;
   dest.connect(pan);
   pan.connect(output);
-  if (!meter || meter.context !== audio) {
-    meter = audio.createAnalyser();
-    meter.fftSize = 1024;
-    meterData = new Float32Array(meter.fftSize);
-  }
-  pan.connect(meter);
+  const node = audio.createAnalyser();
+  node.fftSize = 1024;
+  pan.connect(node);
+  meters.set(id, { node, data: new Float32Array(node.fftSize) });
   const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
   const hold = sustaining.has(id);
   const oscs: OscillatorNode[] = [];
