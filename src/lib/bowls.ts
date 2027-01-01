@@ -465,7 +465,7 @@ function loadAmbient(audio: AudioContext, kind: Exclude<AmbientKind, "nessuno">)
     .finally(() => ambientLoading.delete(kind));
 }
 
-const ambientGain = () => 0.25 + waterMix * 0.9;
+const ambientGain = () => 0.08 + waterMix * 0.36;
 
 export function startWater() {
   ambientWanted = true;
