@@ -207,7 +207,7 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
  }
  g.scale.setScalar(s);return{g,h:h*s,r:top*s}}
 const mallet=new THREE.Group();sc.add(mallet);
-{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#c8101a',roughness:.95,sheen:1,sheenColor:'#ff5040'}),brass=new THREE.MeshStandardMaterial({color:'#d8ad66',metalness:1,roughness:.2});
+{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#d40000',roughness:.95,sheen:1,sheenColor:'#ff2a1c'}),brass=new THREE.MeshStandardMaterial({color:'#d8ad66',metalness:1,roughness:.2});
 const c=(r1,r2,l,mat,y)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,l,40),mat);m.position.y=y;mallet.add(m);return m};
 c(.085,.085,.7,felt,-.05);{const grain=document.createElement('canvas');grain.width=128;grain.height=512;const gg=grain.getContext('2d');gg.fillStyle='#5b2c14';gg.fillRect(0,0,128,512);for(let i=0;i<220;i++){const x=Math.random()*128,w=.6+Math.random()*2.4;gg.fillStyle=Math.random()>.5?'rgba(255,190,130,.10)':'rgba(25,8,0,.22)';gg.fillRect(x,0,w,512)}for(let i=0;i<40;i++){const x=Math.random()*128,y=Math.random()*512;gg.strokeStyle='rgba(20,6,0,.25)';gg.lineWidth=1;gg.beginPath();gg.ellipse(x,y,2+Math.random()*3,10+Math.random()*26,0,0,7);gg.stroke()}const gt=new THREE.CanvasTexture(grain);gt.colorSpace=THREE.SRGBColorSpace;gt.wrapS=THREE.RepeatWrapping;gt.repeat.set(3,1);wood.map=gt;wood.color.set('#ffffff');wood.roughness=.66;wood.clearcoat=.06;wood.needsUpdate=true}
 const prof=[[.078,.3],[.082,.33],[.07,.35],[.086,.38],[.088,.405],[.074,.425],[.087,.445],[.085,.47],[.07,.5],[.066,.53],[.071,.58],[.072,1.02],[.07,1.05],[.058,1.065],[0,1.065]].map(q=>new THREE.Vector2(q[0],q[1]));
@@ -463,7 +463,7 @@ export function Stage3D(props: {
       water.add(new THREE.Mesh(disc, glintMaterial));
       bowlG.add(water);
     }
-    let gap = 0.06, swing = null, rubbing = false, speed = 0, lastMove = 0;
+    let lean = 0, gap = 0.06, swing = null, rubbing = false, speed = 0, lastMove = 0;
 
 
     function setBowl(id) {
@@ -484,12 +484,12 @@ export function Stage3D(props: {
     }
     // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
     function dressMallet(kind) {
-      const look = { legno: ["#7a4420", 0.28], feltro: ["#c8101a", 0.95], morbido: ["#d8cdb8", 1] }[kind];
+      const look = { legno: ["#7a4420", 0.28], feltro: ["#d40000", 0.95], morbido: ["#d8cdb8", 1] }[kind];
       const material = mallet.children[0].material;
       material.color.set(look[0]);
       material.roughness = look[1];
       material.sheen = kind === "legno" ? 0 : 1;
-      material.sheenColor.set(kind === "morbido" ? "#fff6e6" : kind === "feltro" ? "#ff5040" : "#d06050");
+      material.sheenColor.set(kind === "morbido" ? "#fff6e6" : kind === "feltro" ? "#ff2a1c" : "#d06050");
       mallet.children[0].scale.set(kind === "morbido" ? 1.3 : 1, 1, kind === "morbido" ? 1.3 : 1);
       dressed = kind;
     }
@@ -498,9 +498,12 @@ export function Stage3D(props: {
       // il battacchio pende dalla mano: la cima resta ferma, la testa si stacca e torna (pendolo)
       const SX = 1.3, SY = 0.72; // più tozzo e più basso, come nelle foto
       const th = Math.asin(Math.min(0.5, gap / (1.05 * SY)));
-      const r = RM + (dressed === "morbido" ? 0.114 : 0.088) + 0.085 * (SX - 1) + Math.sin(th) * SY, t = 0.004 - th;
+      const r = RM + (dressed === "morbido" ? 0.114 : 0.088) + 0.085 * (SX - 1) + Math.sin(th) * SY;
+      // sfregando, il manico segue l'inclinazione del fianco: la cima si china verso la campana come la parete
+      lean += ((rubbing ? -0.34 : 0) - lean) * 0.12;
+      const t = 0.004 - th + lean;
       mallet.scale.set(SX, SY, SX);
-      mallet.position.set(Math.cos(angle) * r, H + 0.1, Math.sin(angle) * r);
+      mallet.position.set(Math.cos(angle) * r, H + 0.2, Math.sin(angle) * r);
       mallet.rotation.set(Math.sin(angle) * t, 0, -Math.cos(angle) * t);
     }
     function fit() {
