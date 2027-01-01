@@ -675,7 +675,44 @@ export function Temple() {
               <button type="button" aria-pressed={filled} className={filled ? "is-on" : ""} onClick={() => setFilled((on) => !on)}>
                 {filled ? "Svuota" : "Riempi"}
               </button>
-              <button type="button" aria-pressed={ambient === "acqua"} className={ambient === "acqua" ? "is-on" : ""} onClick={() => chooseAmbient(ambient === "acqua" ? "nessuno" : "acqua")}>Acqua</button>
+              <div className="n-drop n-up" onKeyDown={(event) => event.key === "Escape" && setMenu(null)}>
+                {(() => {
+                  const open = menu === "ambiente-rapido";
+                  const label = AMBIENTS.find((item) => item.id === ambient)?.label ?? "Ambiente";
+                  return (
+                    <>
+                      <button type="button" className={ambient !== "nessuno" ? "is-on" : ""} aria-haspopup="listbox" aria-expanded={open} aria-label={`Ambiente: ${label}`} onClick={() => setMenu(open ? null : "ambiente-rapido")}>
+                        {label}
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 15 6-6 6 6" />
+                        </svg>
+                      </button>
+                      {open ? (
+                        <>
+                          <button type="button" className="n-scrim" aria-label="Chiudi il menu" tabIndex={-1} onClick={() => setMenu(null)} />
+                          <div className="n-menu" role="listbox" aria-label="Ambiente">
+                            {AMBIENTS.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                role="option"
+                                aria-selected={ambient === item.id}
+                                className={ambient === item.id ? "is-on" : ""}
+                                onClick={() => {
+                                  chooseAmbient(item.id);
+                                  setMenu(null);
+                                }}
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      ) : null}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         )}

@@ -113,10 +113,20 @@ export type BowlId = (typeof BOWLS)[number]["id"];
 
 export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
   if (scale === 0) return SEVEN_NOTES[bowl.id];
-  if (bowl.id === "naga" && scale === 0.5) return 305;
+  if (bowl.id === "naga" && scale === 0.5) return 324;
   // Lingam: nella registrazione di riferimento le note di base stanno tra 240 e 330 Hz (nessuna sotto i 230):
   // a 144 Hz suonava cupa e di legno. A "Grave" sale a 240 Hz, nelle altre tonalità gravi resta più alta di prima.
   // Ultabati: a 72 Hz non si sente quasi, solo un rombo cupo; nelle tonalità gravi non scende sotto i 150 Hz.
+  // Nei toni gravi Lingam e Ultabati si accordano su note consonanti con le altre campane dei brani
+  // (verificato sulle coppie suonate insieme o a meno di 1,8 s): a Grave Lingam 288 e Ultabati 216, a Profondo Lingam 302,4 e Ultabati 181,44.
+  if (scale === 0.5) {
+    if (bowl.id === "lingam") return 288;
+    if (bowl.id === "ultabati") return 216;
+  }
+  if (scale === 0.42) {
+    if (bowl.id === "lingam") return 302.4;
+    if (bowl.id === "ultabati") return 181.44;
+  }
   if (bowl.id === "ultabati" && scale < 1) return Math.max(bowl.hz * scale, 150);
   if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * (scale <= 0.5 ? 5 / 3 : 1.25);
   return bowl.hz * scale;
