@@ -152,13 +152,14 @@ export function Temple() {
         interval?: unknown;
         path?: unknown;
         bowls?: unknown;
-        view?: unknown;
+        vista?: unknown;
         tono?: unknown;
         battente?: unknown;
       };
       if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "telefono" || prefs.tono === "432") setPitch(prefs.tono);
       if (prefs.battente === "legno" || prefs.battente === "feltro" || prefs.battente === "morbido") setMallet(prefs.battente);
-      if (prefs.view === "campana" || prefs.view === "pad") setView(prefs.view);
+      // "view" della vecchia interfaccia non nascondeva il battente: si ignora.
+      if (prefs.vista === "campana" || prefs.vista === "pad") setView(prefs.vista);
       if (typeof prefs.volume === "number" && Number.isFinite(prefs.volume))
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
       if (typeof prefs.waterLevel === "number" && Number.isFinite(prefs.waterLevel))
@@ -188,7 +189,7 @@ export function Temple() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, tono: pitch, battente: mallet }),
+        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, vista: view, tono: pitch, battente: mallet }),
       );
     } catch {
       /* Preferenze facoltative: l'audio continua anche se lo storage non è scrivibile. */
