@@ -117,7 +117,7 @@ export function Temple() {
     }
   }
   const [keyboardDown, setKeyboardDown] = useState<BowlId[]>([]);
-  const [lastPlayed, setLastPlayed] = useState<BowlId | null>(null);
+  const [, setLastPlayed] = useState<BowlId | null>(null);
   const [volume, setVolume] = useState(72);
   const [duration, setDuration] = useState<DurationId>("libero");
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -201,9 +201,12 @@ export function Temple() {
     setWater(waterLevel / 100);
   }, [waterLevel]);
   useEffect(() => {
+    // il cronometro scatta solo durante una sessione in corso: a riposo la schermata non si ridisegna
+    if (!endsAt || pausedAt) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [endsAt, pausedAt]);
   useEffect(() => {
     if (endsAt && !pausedAt && now >= endsAt) finish();
     // `finish` is stable for this component lifecycle; time is polled every 250 ms.

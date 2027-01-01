@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BOWLS, bowlFrequency, damp, setAmbient, setPitchScale, setWater, startWater, strike, unlock, type BowlId } from "@/lib/bowls";
+import { BOWLS, bowlFrequency, damp, setAmbient, setPitchScale, setWater, startRub, startWater, stopRub, strike, unlock, updateRub, type BowlId } from "@/lib/bowls";
 import { TableScene } from "@/components/stage-3d";
 
 const PREFS_KEY = "campane-prefs";
@@ -11,6 +11,7 @@ const ROWS: BowlId[][] = [
   ["thadobati", "manipuri", "mani"],
 ];
 const MIN_GAP_MS = 220;
+const BATTENTI: [string, string][] = [["nessuno", "Senza"], ["feltro", "Feltro"], ["legno", "Legno"], ["morbido", "Morbido"]];
 const TONI: [string, string][] = [["profondo", "Profondo"], ["grave", "Grave"], ["telefono", "Telefono"], ["432", "432 Hz"], ["note", "Sette note"]];
 
 /** Ritmo 0 = molto lento, 100 = veloce: da un colpo ogni ~9 s a uno ogni ~0,35 s. */
@@ -24,7 +25,8 @@ export function Tavolo() {
   const [scale, setScale] = useState(0.5);
   const [filled, setFilled] = useState(false);
   const [stream, setStream] = useState(false);
-  const [panel, setPanel] = useState<"ritmo" | "tono" | null>(null);
+  const [panel, setPanel] = useState<"ritmo" | "tono" | "battente" | null>(null);
+  const [battente, setBattente] = useState("feltro");
   const [tono, setTono] = useState("grave");
   const last = useRef(new Map<BowlId, number>());
   const pattern = useRef<BowlId[]>([]);
@@ -34,7 +36,10 @@ export function Tavolo() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PREFS_KEY);
-      const saved = raw ? (JSON.parse(raw) as { tono?: string }).tono : undefined;
+      const parsed = raw ? (JSON.parse(raw) as { tono?: string; tavoloBattente?: string; battente?: string }) : {};
+      const saved = parsed.tono;
+      const chosen = parsed.tavoloBattente ?? parsed.battente;
+      if (chosen && BATTENTI.some(([name]) => name === chosen)) setBattente(chosen);
       if (saved && saved in SCALES) {
         setScale(SCALES[saved]!);
         setTono(saved);
@@ -115,6 +120,17 @@ export function Tavolo() {
     }
   };
 
+  const chooseBattente = (name: string) => {
+    setBattente(name);
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, tavoloBattente: name }));
+    } catch {
+      /* preferenze non salvabili: la scelta vale solo per ora */
+    }
+  };
+
   const hzLabel = (id: BowlId) => {
     const bowl = BOWLS.find((item) => item.id === id)!;
     return Math.round(bowlFrequency(bowl, scale));
@@ -127,7 +143,7 @@ export function Tavolo() {
       <Link to="/" className="tv-back" aria-label="Torna alle campane">
         ←
       </Link>
-      <TableScene filled={filled} lit={lit} hz={hzLabel} onStrike={strikeAt} onSlide={slideTo} />
+      <TableScene filled={filled} lit={lit} hz={hzLabel} onStrike={strikeAt} onSlide={slideTo} onRubStart={(id) => { void unlock(); startRub(id); }} onRub={updateRub} onRubEnd={() => stopRub()} mallet={battente === "nessuno" ? null : (battente as "legno" | "feltro" | "morbido")} />
       {panel === "ritmo" ? (
         <label className="tv-rhythm">
           <span>Ritmo</span>
@@ -142,7 +158,7 @@ export function Tavolo() {
           <em>{(intervalFor(rhythm) / 1000).toFixed(1)} s</em>
         </label>
       ) : null}
-      <footer className="tv-bar" title="Tocca per suonare · scorri il dito sulle campane per un arpeggio · tasti 1–7">
+      <footer className="tv-bar" title="Tocca per suonare · scorri il dito sulle campane per un arpeggio · trascina sul tavolo per girare, pizzica per avvicinare · tasti 1–7">
         <button type="button" className={panel === "ritmo" ? "tv-btn on" : "tv-btn"} aria-pressed={panel === "ritmo"} aria-label="Ritmo" title="Ritmo" onClick={() => setPanel((v) => (v === "ritmo" ? null : "ritmo"))}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21 10 3h4l2 18z"/><path d="M12 17 16 8"/></svg>
         </button>
@@ -158,6 +174,20 @@ export function Tavolo() {
         ) : null}
         <button type="button" className={panel === "tono" ? "tv-btn on" : "tv-btn"} aria-pressed={panel === "tono"} aria-label="Tono delle campane" title="Tono" onClick={() => setPanel((v) => (v === "tono" ? null : "tono"))}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
+        </button>
+        </span>
+        <span className="tv-slot">
+        {panel === "battente" ? (
+          <div className="tv-menu" role="radiogroup" aria-label="Battacchio">
+            {BATTENTI.map(([name, label]) => (
+              <button key={name} type="button" role="radio" aria-checked={battente === name} className={battente === name ? "tv-chip on" : "tv-chip"} onClick={() => { chooseBattente(name); setPanel(null); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <button type="button" className={panel === "battente" ? "tv-btn on" : "tv-btn"} aria-pressed={panel === "battente"} aria-label="Battacchio" title="Battacchio" onClick={() => setPanel((v) => (v === "battente" ? null : "battente"))}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 4 6 6" /><path d="m17 7-9.5 9.5" /><rect x="3" y="14" width="7" height="7" rx="2" transform="rotate(-45 6.5 17.5)" /></svg>
         </button>
         </span>
         <button type="button" className={repeat ? "tv-btn on" : "tv-btn"} aria-pressed={repeat} aria-label={repeat ? "Ferma la ripetizione" : "Ripeti"} title={repeat ? "Ferma" : "Ripeti"} onClick={() => setRepeat((v) => !v)}>

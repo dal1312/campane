@@ -98,6 +98,28 @@ function interior(kind) {
 }
 
 /** Scena comune: campana, luci, riflessi. Usata per lo strumento e per le miniature. */
+/** Aspetto della testa del battacchio: feltro rosso, legno opaco o lana chiara. */
+function paintMallet(mallet, kind) {
+  const look = { legno: ["#7a4420", 0.85], feltro: ["#d40000", 0.95], morbido: ["#d8cdb8", 1] }[kind];
+  const material = mallet.children[0].material;
+  material.color.set(look[0]);
+  material.roughness = look[1];
+  material.sheen = kind === "legno" ? 0 : 0.4;
+  material.envMapIntensity = 0.2;
+  material.sheenColor.set(kind === "morbido" ? "#fff6e6" : kind === "feltro" ? "#ff2a1c" : "#d06050");
+  mallet.children[0].scale.set(kind === "morbido" ? 1.3 : 1, 1, kind === "morbido" ? 1.3 : 1);
+}
+
+/** Posa il battacchio accanto a una campana (unità della campana): pendolo dalla mano, gap = distanza della testa dal fianco. */
+function poseMallet(mallet, angle, RM, H, gap, lean, soft) {
+  const SX = 1.3, SY = 0.72;
+  const th = Math.asin(Math.min(0.5, gap / (1.05 * SY)));
+  const r = RM + (soft ? 0.114 : 0.088) + 0.085 * (SX - 1) + Math.sin(th) * SY, t = 0.004 - th + lean;
+  mallet.scale.set(SX, SY, SX);
+  mallet.position.set(Math.cos(angle) * r, H + 0.2, Math.sin(angle) * r);
+  mallet.rotation.set(Math.sin(angle) * t, 0, -Math.cos(angle) * t);
+}
+
 /** Forza del tocco 0..1 se il dispositivo la dà: pressione vera, altrimenti area di contatto del dito; null se non disponibile. */
 function touchForce(e) {
   if (e.pointerType === "mouse") return null;
@@ -119,7 +141,6 @@ sc.environment=new THREE.PMREMGenerator(rd).fromScene(env,.02).texture}
 const cam=new THREE.PerspectiveCamera(28,1,.1,50);
 const key=new THREE.DirectionalLight('#fff1de',2.2);key.position.set(-3,5,3);sc.add(key);const fill=new THREE.DirectionalLight('#fdf3e6',1.1);fill.position.set(-2,.4,6);sc.add(fill);const rim=new THREE.DirectionalLight('#f4ead8',2.6);rim.position.set(3,2,-4);sc.add(rim);
 function tex(draw,w=1024,h=512){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;return t}
-const wrap=(w,x,fn)=>{fn(x);if(x<40)fn(x+w);if(x>w-40)fn(x-w)};
 const shade=tex((g,w,h)=>{const q=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);q.addColorStop(0,'rgba(0,0,0,.8)');q.addColorStop(.55,'rgba(0,0,0,.45)');q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.fillRect(0,0,w,h)},256,256);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false}));floor.rotation.x=-Math.PI/2;sc.add(floor);
 const SH=[
@@ -132,7 +153,7 @@ const SH=[
 {h:1.36,s:.86,base:.5,col:'#e8cd8a',o:[[.6,.015],[.59,.08],[.52,.3],[.51,.37],[.74,.46],[.96,.62],[1.06,.84],[1.07,1.02],[1.03,1.2],[1,1.3]]}];
 const bowlG = new THREE.Group();
 sc.add(bowlG);
-function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
+function build(i){const {h,s,base,o}=SH[i],top=o[o.length-1][0];
  const out=new THREE.SplineCurve([...o,[top,h]].map(p=>V(...p))).getPoints(110);
  const lip=new THREE.SplineCurve([V(top,h),V(top+.008,h+.04),V(top-.03,h+.065),V(top-.07,h+.04),V(top-.075,h)]).getPoints(20);
  // parete interna: segue l'esterno, sopra il fondo
@@ -216,12 +237,11 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
  }
  g.scale.setScalar(s);return{g,h:h*s,r:top*s}}
 const mallet=new THREE.Group();sc.add(mallet);
-{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#d40000',roughness:1,envMapIntensity:.2,sheen:.4,sheenColor:'#ff2a1c'}),brass=new THREE.MeshStandardMaterial({color:'#d8ad66',metalness:1,roughness:.2});
+{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#d40000',roughness:1,envMapIntensity:.2,sheen:.4,sheenColor:'#ff2a1c'});
 const c=(r1,r2,l,mat,y)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,l,40),mat);m.position.y=y;mallet.add(m);return m};
 c(.085,.085,.7,felt,-.05);{const grain=document.createElement('canvas');grain.width=128;grain.height=512;const gg=grain.getContext('2d');gg.fillStyle='#5b2c14';gg.fillRect(0,0,128,512);for(let i=0;i<220;i++){const x=Math.random()*128,w=.6+Math.random()*2.4;gg.fillStyle=Math.random()>.5?'rgba(255,190,130,.10)':'rgba(25,8,0,.22)';gg.fillRect(x,0,w,512)}for(let i=0;i<40;i++){const x=Math.random()*128,y=Math.random()*512;gg.strokeStyle='rgba(20,6,0,.25)';gg.lineWidth=1;gg.beginPath();gg.ellipse(x,y,2+Math.random()*3,10+Math.random()*26,0,0,7);gg.stroke()}for(let i=0;i<44;i++){const x=Math.random()*128,y=Math.random()*512,r=6+Math.random()*22;const gr=gg.createRadialGradient(x,y,0,x,y,r);const pale=Math.random()>.45;gr.addColorStop(0,pale?'rgba(226,176,122,.6)':'rgba(16,6,0,.62)');gr.addColorStop(1,'rgba(0,0,0,0)');gg.fillStyle=gr;gg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<70;i++){const x=Math.random()*128,y=Math.random()*512,l=8+Math.random()*40;gg.strokeStyle=Math.random()>.5?'rgba(230,180,130,.35)':'rgba(10,3,0,.4)';gg.lineWidth=.6;gg.beginPath();gg.moveTo(x,y);gg.lineTo(x+(Math.random()-.5)*6,y+l);gg.stroke()}gg.fillStyle='rgba(12,5,0,.55)';gg.fillRect(0,470,128,42);const gt=new THREE.CanvasTexture(grain);gt.colorSpace=THREE.SRGBColorSpace;gt.wrapS=THREE.RepeatWrapping;gt.repeat.set(3,1);wood.map=gt;wood.color.set('#ffffff');wood.roughness=.9;wood.clearcoat=0;wood.envMapIntensity=.25;wood.metalness=0;wood.needsUpdate=true}{const fc=document.createElement('canvas');fc.width=fc.height=128;const fg=fc.getContext('2d');fg.fillStyle='#d2c6c6';fg.fillRect(0,0,128,128);for(let i=0;i<60;i++){const x=Math.random()*128,y=Math.random()*128,r=6+Math.random()*24;const gr=fg.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,Math.random()>.5?'rgba(60,30,30,.6)':'rgba(255,235,225,.5)');gr.addColorStop(1,'rgba(0,0,0,0)');fg.fillStyle=gr;fg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<220;i++){const x=Math.random()*128,y=Math.random()*128;fg.strokeStyle='rgba(30,10,10,.32)';fg.lineWidth=.7;fg.beginPath();fg.moveTo(x,y);fg.lineTo(x+(Math.random()-.5)*20,y+(Math.random()-.5)*4);fg.stroke()}const ft=new THREE.CanvasTexture(fc);ft.colorSpace=THREE.SRGBColorSpace;ft.wrapS=ft.wrapT=THREE.RepeatWrapping;felt.map=ft;felt.needsUpdate=true}
 const prof=[[.078,.3],[.082,.33],[.07,.35],[.086,.38],[.088,.405],[.074,.425],[.087,.445],[.085,.47],[.07,.5],[.066,.53],[.071,.58],[.072,1.02],[.07,1.05],[.058,1.065],[0,1.065]].map(q=>new THREE.Vector2(q[0],q[1]));
 const handle=new THREE.Mesh(new THREE.LatheGeometry(prof,56),wood);mallet.add(handle);
-const ringAt=(y,r)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,.008,10,48),brass);m.rotation.x=Math.PI/2;m.position.y=y;mallet.add(m)};
 }
 return { rd, sc, cam, bowlG, mallet, build };
 }
@@ -493,28 +513,14 @@ export function Stage3D(props: {
     }
     // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
     function dressMallet(kind) {
-      const look = { legno: ["#7a4420", 0.85], feltro: ["#d40000", 0.95], morbido: ["#d8cdb8", 1] }[kind];
-      const material = mallet.children[0].material;
-      material.color.set(look[0]);
-      material.roughness = look[1];
-      material.sheen = kind === "legno" ? 0 : 0.4;
-      material.envMapIntensity = 0.2;
-      material.sheenColor.set(kind === "morbido" ? "#fff6e6" : kind === "feltro" ? "#ff2a1c" : "#d06050");
-      mallet.children[0].scale.set(kind === "morbido" ? 1.3 : 1, 1, kind === "morbido" ? 1.3 : 1);
+      paintMallet(mallet, kind);
       dressed = kind;
     }
     function place() {
       const angle = live.current.angleRef.current;
-      // il battacchio pende dalla mano: la cima resta ferma, la testa si stacca e torna (pendolo)
-      const SX = 1.3, SY = 0.72; // più tozzo e più basso, come nelle foto
-      const th = Math.asin(Math.min(0.5, gap / (1.05 * SY)));
-      const r = RM + (dressed === "morbido" ? 0.114 : 0.088) + 0.085 * (SX - 1) + Math.sin(th) * SY;
       // sfregando, il manico segue l'inclinazione del fianco: la cima si china verso la campana come la parete
       lean += ((rubbing ? -0.34 : 0) - lean) * 0.12;
-      const t = 0.004 - th + lean;
-      mallet.scale.set(SX, SY, SX);
-      mallet.position.set(Math.cos(angle) * r, H + 0.2, Math.sin(angle) * r);
-      mallet.rotation.set(Math.sin(angle) * t, 0, -Math.cos(angle) * t);
+      poseMallet(mallet, angle, RM, H, gap, lean, dressed === "morbido");
     }
     function fit() {
       const w = cv.clientWidth, h = cv.clientHeight, a = w / h;
@@ -808,6 +814,10 @@ export function TableScene(props: {
   hz: (id: BowlId) => number;
   onStrike: (id: BowlId, level: number, angle: number) => void;
   onSlide: (id: BowlId) => void;
+  mallet?: "legno" | "feltro" | "morbido" | null;
+  onRubStart?: (id: BowlId) => void;
+  onRub?: (speed: number, angle: number, pressure: number) => void;
+  onRubEnd?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -818,6 +828,8 @@ export function TableScene(props: {
   live.current = props;
   const pulses = useRef<Record<string, number>>({});
   const seen = useRef<Record<string, number>>({});
+  const strikes = useRef<{ id: string; n: number; angle?: number } | null>(null);
+  const downAt = useRef(-9999);
   const [broken, setBroken] = useState(false);
 
   useEffect(() => {
@@ -825,6 +837,7 @@ export function TableScene(props: {
       if (when !== seen.current[id]) {
         seen.current[id] = when;
         pulses.current[id] = 1;
+        if (!live.current.mallet || performance.now() - downAt.current > 700) strikes.current = { id, n: (strikes.current?.n ?? 0) + 1 };
         const el = tip.current;
         if (el && tipAt.current) {
           tipAt.current(id);
@@ -886,6 +899,7 @@ export function TableScene(props: {
       wrap.add(b.g);
       if (shadeTex) {
         const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 1, depthWrite: false }));
+        shadow.userData.shadow = true;
         shadow.rotation.x = -Math.PI / 2;
         shadow.position.y = 0.002;
         shadow.scale.setScalar(b.r * 1.25);
@@ -934,6 +948,9 @@ export function TableScene(props: {
     const look = new THREE.Vector3();
     let rows = [];
     let w = 1, hgt = 1;
+    let az = 0, elv = 0, zoom = 1, baseTilt = 0.9, basePts = [], fitDist = 8;
+    let kindPainted = null, swingAt = -9, handled = 0, malletAngle = 0, malletItem = null, holder = null, cur = null;
+    let rub = null; // { item, angle, speed, at }: sfregamento in corso
 
     const layout = () => {
       w = Math.max(1, box.clientWidth);
@@ -943,33 +960,43 @@ export function TableScene(props: {
       cam.aspect = w / hgt;
       rows = cam.aspect >= 0.85 ? [[0, 1, 2, 6], [3, 4, 5]] : [[0, 1, 2], [3, 4, 5], [6]];
       const wide = cam.aspect >= 0.85;
-      const gapX = 2.3, gapZ = wide ? 2.7 : 3.0;
+      const gapX = 3.0, gapZ = wide ? 3.3 : 3.7;
       rows.forEach((row, r) => {
         row.forEach((index, c) => {
           items[index].wrap.position.set((c - (row.length - 1) / 2) * gapX, 0, (r - (rows.length - 1) / 2) * gapZ);
         });
       });
-      const tilt = wide ? 0.82 : 1.1;
-      const pts = [];
+      baseTilt = wide ? 0.82 : 1.1;
+      basePts = [];
       items.forEach((item) => {
         const p = item.wrap.position;
-        for (const dx of [-R, R]) for (const dz of [-R, R]) for (const y of [0, item.h * item.k]) pts.push(new THREE.Vector3(p.x + dx, y, p.z + dz));
+        for (const dx of [-R, R]) for (const dz of [-R, R]) for (const y of [0, item.h * item.k]) basePts.push(new THREE.Vector3(p.x + dx, y, p.z + dz));
       });
-      const fits = (d) => {
-        cam.position.set(0, Math.sin(tilt) * d + 0.3, Math.cos(tilt) * d);
+      applyView(true);
+    };
+    // inquadratura mobile come sulla campana singola: trascina sul tavolo per girare, pizzica o ruota la rotella per avvicinare
+    const applyView = (refit = false) => {
+      const tl = Math.min(1.42, Math.max(0.38, baseTilt + elv));
+      const put = (d, a = az, l = tl) => {
+        cam.position.set(Math.sin(a) * Math.cos(l) * d, Math.sin(l) * d + 0.3, Math.cos(a) * Math.cos(l) * d);
         look.set(0, 0.3, 0);
         cam.lookAt(look);
         cam.updateProjectionMatrix();
         cam.updateMatrixWorld(true);
-        return pts.every((q) => {
-          const n = q.clone().project(cam);
-          return Math.abs(n.x) <= 0.99 && Math.abs(n.y) <= 0.97;
-        });
       };
-      let d = 4;
-      while (d < 90 && !fits(d)) d += 0.25;
-      fits(d);
-      cam.updateMatrixWorld(true);
+      if (refit) {
+        // distanza che fa stare tutte le campane nella vista di partenza; girando o inclinando resta la stessa, così non cambia scala
+        const fits = (d) => {
+          put(d, 0, baseTilt);
+          return basePts.every((q) => {
+            const n = q.clone().project(cam);
+            return Math.abs(n.x) <= 0.99 && Math.abs(n.y) <= 0.97;
+          });
+        };
+        fitDist = 4;
+        while (fitDist < 90 && !fits(fitDist)) fitDist += 0.25;
+      }
+      put(fitDist / zoom);
     };
     tipAt.current = (id) => {
       const item = items.find((x) => x.id === id);
@@ -1048,6 +1075,62 @@ export function TableScene(props: {
         position.needsUpdate = true;
         water.geometry.computeVertexNormals();
       }
+      // battacchio: scivola dolcemente dalla campana colpita alla prossima e batte dal lato rivolto a chi guarda
+      const want = live.current.mallet;
+      if (!want) mallet.visible = false;
+      else {
+        if (kindPainted !== want) {
+          paintMallet(mallet, want);
+          kindPainted = want;
+        }
+        if (!holder) {
+          holder = new THREE.Group();
+          sc.add(holder);
+          holder.add(mallet);
+        }
+        const hit = strikes.current;
+        if (hit && hit.n !== handled) {
+          handled = hit.n;
+          const item = items.find((x) => x.id === hit.id);
+          if (item) {
+            malletItem = item;
+            malletAngle = hit.angle ?? Math.PI / 2 - az + 0.55;
+            swingAt = t;
+          }
+        }
+        let gap = 0.06, leanTo = 0, target = malletItem, angleTo = malletAngle;
+        if (rub) {
+          if (performance.now() - rub.at > 80) rub.speed *= 0.9;
+          target = rub.item;
+          angleTo = rub.angle;
+          gap = 0;
+          leanTo = -0.34;
+          live.current.onRub?.(rub.speed, rub.angle, 0.5);
+        } else if (malletItem) {
+          const k = t - swingAt;
+          // contatto a 0,1 s dal tocco (il suono parte insieme), poi rimbalzo lento e morbido
+          gap = k < 0.1 ? 0.22 * (1 - (k / 0.1) ** 2) : k < 1.5 ? 0.14 * Math.sin(Math.min(1, (k - 0.1) / 0.9) * Math.PI * 0.6) : 0.06;
+          gap = Math.max(gap, 0.03);
+        }
+        if (target) {
+          const ease = 1 - Math.exp(-dt * (rub ? 14 : 9));
+          if (!cur) cur = { x: target.wrap.position.x, z: target.wrap.position.z, k: target.k, r: target.r, h: target.h, a: angleTo, lean: 0, gap };
+          else {
+            cur.x += (target.wrap.position.x - cur.x) * ease;
+            cur.z += (target.wrap.position.z - cur.z) * ease;
+            cur.k += (target.k - cur.k) * ease;
+            cur.r += (target.r - cur.r) * ease;
+            cur.h += (target.h - cur.h) * ease;
+            cur.a += Math.atan2(Math.sin(angleTo - cur.a), Math.cos(angleTo - cur.a)) * ease;
+            cur.lean += (leanTo - cur.lean) * (1 - Math.exp(-dt * 8));
+            cur.gap += (gap - cur.gap) * (1 - Math.exp(-dt * (rub ? 14 : 18)));
+          }
+          holder.position.set(cur.x, 0, cur.z);
+          holder.scale.setScalar(cur.k);
+          mallet.visible = true;
+          poseMallet(mallet, cur.a, cur.r, cur.h, cur.gap, cur.lean, want === "morbido");
+        }
+      }
       rd.render(sc, cam);
     };
     raf = requestAnimationFrame(tick);
@@ -1058,7 +1141,7 @@ export function TableScene(props: {
       ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1)), cam);
       let best = null;
       for (const item of items) {
-        const hit = ray.intersectObject(item.wrap, true).find((x) => x.object !== item.water && x.object.parent !== item.water);
+        const hit = ray.intersectObject(item.wrap, true).find((x) => x.object !== item.water && x.object.parent !== item.water && !x.object.userData.shadow);
         if (hit && (!best || hit.distance < best.hit.distance)) best = { item, hit };
       }
       if (!best) return null;
@@ -1068,29 +1151,132 @@ export function TableScene(props: {
       const level = force != null ? Math.max(0.15, force) : 0.28 + 0.72 * Math.min(1, Math.max(0, (height - 0.2) / 0.7));
       return { id: best.item.id, level, angle: Math.atan2(local.z, local.x) };
     };
-    let dragging = false, lastId = null;
+    let dragging = false, lastId = null, orbiting = false, ox = 0, oy = 0, pinch = 0, moved = 0, lastX = 0, lastY = 0, lastAng = 0, lastT = 0;
+    const angleOn = (e, item) => {
+      const r = cv.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)), cam);
+      const q = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.h * item.k), new THREE.Vector3());
+      return q ? Math.atan2(q.z - item.wrap.position.z, q.x - item.wrap.position.x) : null;
+    };
+    const endRub = () => {
+      if (!rub) return;
+      rub = null;
+      swingAt = -9;
+      live.current.onRubEnd?.();
+    };
+    const pointers = new Map();
+    const span = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    };
     const down = (e) => {
+      pointers.set(e.pointerId, e);
+      try {
+        cv.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* puntatore già rilasciato */
+      }
+      if (pointers.size === 2) {
+        dragging = false;
+        orbiting = false;
+        pinch = span();
+        return;
+      }
       const hit = pick(e);
-      dragging = true;
-      cv.setPointerCapture?.(e.pointerId);
       lastId = hit?.id ?? null;
-      if (hit) live.current.onStrike(hit.id, hit.level, hit.angle);
+      if (hit) {
+        dragging = true;
+        moved = 0;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastT = performance.now();
+        lastAng = hit.angle;
+        // con il battacchio il suono parte quando arriva al contatto, non al tocco
+        if (live.current.mallet) {
+          const h = hit;
+          downAt.current = performance.now();
+          strikes.current = { id: h.id, n: (strikes.current?.n ?? 0) + 1, angle: h.angle };
+          window.setTimeout(() => live.current.onStrike(h.id, h.level, h.angle), 320);
+        } else live.current.onStrike(hit.id, hit.level, hit.angle);
+      } else {
+        orbiting = true;
+        ox = e.clientX;
+        oy = e.clientY;
+      }
     };
     const move = (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, e);
+      if (pointers.size === 2) {
+        const d = span();
+        if (pinch > 0) zoom = Math.min(2.4, Math.max(0.7, (zoom * d) / pinch));
+        pinch = d;
+        applyView();
+        return;
+      }
+      if (orbiting) {
+        az -= (e.clientX - ox) * 0.008;
+        elv = Math.min(0.5, Math.max(-0.45, elv + (e.clientY - oy) * 0.004));
+        ox = e.clientX;
+        oy = e.clientY;
+        applyView();
+        return;
+      }
       if (!dragging) return;
       const hit = pick(e);
+      if (hit && hit.id === lastId && live.current.mallet && live.current.onRubStart) {
+        // sul bordo della stessa campana con il battacchio: si gira attorno e la campana canta
+        const item = items.find((x) => x.id === hit.id);
+        const a = item ? angleOn(e, item) : null;
+        if (item && a !== null) {
+          const now = performance.now(), dt = Math.max(0.008, (now - lastT) / 1000);
+          const dth = Math.abs(Math.atan2(Math.sin(a - lastAng), Math.cos(a - lastAng)));
+          moved += Math.hypot(e.clientX - lastX, e.clientY - lastY);
+          lastX = e.clientX;
+          lastY = e.clientY;
+          lastT = now;
+          lastAng = a;
+          if (!rub && moved > 14) {
+            rub = { item, angle: a, speed: 0, at: now };
+            live.current.onRubStart(item.id);
+          }
+          if (rub) {
+            rub.speed = rub.speed * 0.7 + (dth / dt) * 0.3;
+            rub.angle = a;
+            rub.at = now;
+          }
+        }
+        return;
+      }
+      if (rub) endRub();
       if (!hit || hit.id === lastId) return;
       lastId = hit.id;
+      moved = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastT = performance.now();
       live.current.onSlide(hit.id);
     };
-    const up = () => {
-      dragging = false;
-      lastId = null;
+    const up = (e) => {
+      pointers.delete(e.pointerId);
+      endRub();
+      if (pointers.size < 2) pinch = 0;
+      if (pointers.size === 0) {
+        dragging = false;
+        orbiting = false;
+        lastId = null;
+      }
+    };
+    const wheel = (e) => {
+      e.preventDefault();
+      zoom = Math.min(2.4, Math.max(0.7, zoom * Math.exp(-e.deltaY * 0.0012)));
+      applyView();
     };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     cv.addEventListener("pointerup", up);
     cv.addEventListener("pointercancel", up);
+    cv.addEventListener("wheel", wheel, { passive: false });
     const menu = (e) => e.preventDefault();
     cv.addEventListener("contextmenu", menu);
 
@@ -1101,6 +1287,7 @@ export function TableScene(props: {
       cv.removeEventListener("pointermove", move);
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
+      cv.removeEventListener("wheel", wheel);
       cv.removeEventListener("contextmenu", menu);
       tableTex.dispose();
       waterMaterial.dispose();

@@ -41,8 +41,9 @@ export const SONGS: Song[] = [
     detail: "Accordi lenti che vanno e vengono",
     beat: 3300,
     sections: [
-      { notes: "0+1+2 - - 1+2+3 - - 2+3+5 - - 3+6 - - - -", repeat: 2, gain: 0.9 },
-      { notes: "3+6 - - 2+3+5 - - 1+2+3 - - 0+1+2f - - - - -" },
+      { notes: "0p - - - 1p - - - 0+1p - - - - -", gain: 0.7 },
+      { notes: "0+1+2 - - 1+2+3 - - 2+3+5 - - 3+6 - - - -", repeat: 2, gain: 0.8 },
+      { notes: "3+6 - - 2+3+5 - - 1+2+3 - - 0+1+2f - - - - -", gain: 1.05 },
       { notes: "0+2p - - - - - - -", gain: 0.7 },
     ],
   },
