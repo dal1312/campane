@@ -1,0 +1,22 @@
+{
+ "pioggia": {
+  "url": "https://archive.org/download/naturesounds-soundtheraphy/Light%20Gentle%20Rain.mp3",
+  "licenza": "http://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "ruscello": {
+  "url": "https://archive.org/download/naturesounds-soundtheraphy/Relaxing%20Nature%20Sounds%20-%20Trickling%20Stream%20Sounds%20%26%20Birds.mp3",
+  "licenza": "http://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "onde": {
+  "url": "https://archive.org/download/aporee_61695_70974/WATRSurfstereothesoundoftheoceanChuburna170820236pm.mp3",
+  "licenza": "https://creativecommons.org/publicdomain/mark/1.0/"
+ },
+ "vento": {
+  "url": "https://archive.org/download/aporee_50814_57967/01WindintheTrees.mp3",
+  "licenza": "http://creativecommons.org/publicdomain/mark/1.0/"
+ },
+ "acqua": {
+  "url": "https://archive.org/download/aporee_27271_31422/WaterTricklingDownRocksFinal.mp3",
+  "licenza": "http://creativecommons.org/publicdomain/mark/1.0/"
+ }
+}

@@ -223,9 +223,6 @@
   border-radius: 50%;
   transition: scale 150ms ease-out;
 }
-.bowl-hero:active:not(:disabled) {
-  scale: 0.96;
-}
 .bowl-hero:disabled {
   cursor: default;
 }
@@ -1669,3 +1666,69 @@ html {
 .song-section .path-card.is-active:disabled { opacity: 1; }
 .song-length{margin-top:2px;opacity:.7;letter-spacing:.08em}
 .bowl-key { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Disposizione a due colonne: comandi a sinistra, campana protagonista a destra */
+@media (min-width: 900px) {
+  .temple {
+    display: grid;
+    max-width: 1280px;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 28px;
+  }
+  .temple > header,
+  .temple > .mode-tabs,
+  .temple > .controls-panel,
+  .temple > footer {
+    grid-column: 1;
+  }
+  .temple > .instrument-panel {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    margin-top: 0;
+    min-width: 0;
+  }
+  .temple > .controls-panel {
+    grid-row: 3;
+    align-self: end;
+    position: sticky;
+    bottom: 16px;
+    padding: 16px !important;
+  }
+  .temple .controls-panel .grid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .temple .controls-panel .volume-control {
+    grid-column: 1 / -1 !important;
+  }
+  .temple .controls-panel .control-button,
+  .temple .controls-panel .control-button.is-primary {
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    border-radius: 26px;
+  }
+  .temple .controls-panel .select-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr !important;
+  }
+  .temple .controls-panel .chip-select-button {
+    width: 100%;
+  }
+  .temple .instrument-scene:not(.is-listening) .top-view {
+    right: 4px;
+  }
+}
+
+/* Vista "Con pad": la campana dall'alto è lo strumento, al centro */
+.temple .instrument-scene:not(.is-listening) .instrument-center:has(.top-view) .bowl-hero {
+  display: none;
+}
+.temple .instrument-scene:not(.is-listening) .instrument-center .top-view {
+  position: static;
+  width: min(62vh, 100%, 520px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 8px auto;
+}

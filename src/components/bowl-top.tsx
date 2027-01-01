@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { SHAPES } from "@/components/bowl-shapes";
 import type { BowlId } from "@/lib/bowls";
+import { pointerStrikeLevel } from "@/lib/strike-level";
 
 /**
  * Vista dall'alto della campana: un cerchio preciso su cui girare con il dito o il mouse.
@@ -21,7 +22,7 @@ export function BowlTop({
   hits: number;
   angleRef: MutableRefObject<number>;
   rubRef: MutableRefObject<boolean>;
-  onStrike: () => void;
+  onStrike: (level: number) => void;
   onRubStart: () => void;
   onRub: (speed: number, angle: number, pressure: number) => void;
   onRubEnd: () => void;
@@ -39,12 +40,13 @@ export function BowlTop({
     const g = canvas.getContext("2d");
     if (!g) return;
     const SIZE = 180;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Risoluzione x3: la vista dall'alto ora è grande, al centro della schermata.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * 3;
     canvas.width = SIZE * dpr;
     canvas.height = SIZE * dpr;
     g.scale(dpr, dpr);
     const c = SIZE / 2;
-    const R = 66;
+    const R = 62;
     let dragging = false;
     let rubbing = false;
     let moved = false;
@@ -53,6 +55,7 @@ export function BowlTop({
     let lastT = 0;
     let speed = 0;
     let pressure = 0.5;
+    let strikeLevel = 1;
     let dampTimer = 0;
     let seenHits = live.current.hits;
     let ripple = -1;
@@ -66,6 +69,7 @@ export function BowlTop({
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
     const down = (e: PointerEvent) => {
+      strikeLevel = pointerStrikeLevel(e, canvas);
       dragging = true;
       rubbing = false;
       moved = false;
@@ -114,7 +118,7 @@ export function BowlTop({
         rubRef.current = false;
         live.current.onRubEnd();
       } else if (!moved) {
-        live.current.onStrike();
+        live.current.onStrike(strikeLevel);
       }
     };
     canvas.addEventListener("pointerdown", down);
@@ -192,7 +196,7 @@ export function BowlTop({
       g.lineCap = "round";
       g.beginPath();
       g.moveTo(rx, ry);
-      g.lineTo(c + Math.cos(a) * (R + 30), c + Math.sin(a) * (R + 30));
+      g.lineTo(c + Math.cos(a) * (R + 26), c + Math.sin(a) * (R + 26));
       g.stroke();
       const ball = g.createRadialGradient(rx - 3, ry - 3, 1, rx, ry, 11);
       ball.addColorStop(0, "#7a4d33");

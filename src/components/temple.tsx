@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { BowlFace } from "@/components/bowl-face";
-import { Bowl3D } from "@/components/bowl-3d";
-import { BowlPhotoHero } from "@/components/bowl-photo-hero";
-import { ChipSelect } from "@/components/chip-select";
-import { BowlTop } from "@/components/bowl-top";
+import { Stage3D, useBowlThumbs, type StrikePart } from "@/components/stage-3d";
+import "@/night.css";
 import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
 import { runProgram } from "@/lib/program-scheduler";
 import {
   BOWL_BY_ID,
+  bowlFrequency,
   BOWLS,
   fadeOut,
   setMaster,
@@ -19,6 +17,7 @@ import {
   type AmbientKind,
   silence,
   startWater,
+  STRIKE_SECONDS,
   strike,
   damp,
   startRub,
@@ -55,11 +54,13 @@ function formatRemaining(ms: number) {
   return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, "0")}`;
 }
 export function Temple() {
-  const [mode, setMode] = useState<"suona" | "ascolta">("suona");
+  const [tab, setTab] = useState<"campane" | "percorsi" | "brani" | "impostazioni">("campane");
+  const thumbs = useBowlThumbs();
+  const [hitsToday, setHitsToday] = useState(0);
   const [view, setView] = useState<"campana" | "pad">("pad");
-  const [pitch, setPitch] = useState<"profondo" | "grave" | "432">("grave");
-  const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : 1;
-  const shownHz = (hz: number) => Math.round(hz * pitchScale);
+  const [pitch, setPitch] = useState<"profondo" | "grave" | "telefono" | "432">("grave");
+  const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : pitch === "telefono" ? 0.7 : 1;
+  const shownHz = (item: (typeof BOWLS)[number]) => Math.round(bowlFrequency(item, pitchScale));
   useEffect(() => {
     setPitchScale(pitchScale);
   }, [pitchScale]);
@@ -68,20 +69,7 @@ export function Temple() {
   const [sounding, setSounding] = useState<BowlId[]>([]);
   const [hits, setHits] = useState(0);
   const strikeAngle = useRef(0.5);
-  const rubbingRef = useRef(false);
-  const [photoTest, setPhotoTest] = useState(false);
-  useEffect(() => {
-    setPhotoTest(new URLSearchParams(window.location.search).has("foto"));
-  }, []);
   const spotQueue = useRef<number[]>([]);
-  const [hint, setHint] = useState(false);
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("campane-hint")) setHint(true);
-    } catch {
-      /* archivio non disponibile */
-    }
-  }, []);
   function chooseAmbient(kind: AmbientKind) {
     setAmbientState(kind);
     void unlock();
@@ -90,14 +78,6 @@ export function Temple() {
       startWater();
     } catch {
       /* Uscita audio non disponibile. */
-    }
-  }
-  function dismissHint() {
-    setHint(false);
-    try {
-      localStorage.setItem("campane-hint", "1");
-    } catch {
-      /* archivio non disponibile */
     }
   }
   const [keyboardDown, setKeyboardDown] = useState<BowlId[]>([]);
@@ -138,7 +118,7 @@ export function Temple() {
         view?: unknown;
         tono?: unknown;
       };
-      if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "432") setPitch(prefs.tono);
+      if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "telefono" || prefs.tono === "432") setPitch(prefs.tono);
       if (prefs.view === "campana" || prefs.view === "pad") setView(prefs.view);
       if (typeof prefs.volume === "number" && Number.isFinite(prefs.volume))
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
@@ -208,18 +188,22 @@ export function Temple() {
       window.setTimeout(() => {
         setSounding((current) => current.filter((item) => item !== id));
         soundTimers.current.delete(id);
-      }, BOWL_BY_ID[id].modes[0]!.decay * 1000),
+      }, STRIKE_SECONDS * 1000),
     );
   }
   useEffect(() => {
-    const key = document.querySelector<HTMLElement>(".bowl-key.is-selected");
+    const key = document.querySelector<HTMLElement>(".n-thumb.is-on");
     const row = key?.parentElement;
     if (!key || !row) return;
-    row.scrollTo({
-      left: key.offsetLeft - (row.clientWidth - key.offsetWidth) / 2,
-      behavior: "smooth",
-    });
-  }, [selected]);
+    row.scrollTo({ left: key.offsetLeft - (row.clientWidth - key.offsetWidth) / 2, behavior: "smooth" });
+  }, [selected, tab]);
+  useEffect(() => {
+    try {
+      setHitsToday(Number(localStorage.getItem(`campane-colpi-${new Date().toLocaleDateString("sv")}`) ?? 0));
+    } catch {
+      /* archivio non disponibile */
+    }
+  }, []);
   function startTimer() {
     if (startedAt !== null) return;
     const start = Date.now();
@@ -253,15 +237,26 @@ export function Temple() {
     setEndsAt(!nextEndless && !isSong(path) && !minutes ? null : Number.isFinite(program.totalMs) ? startedAt + program.totalMs : null);
     if (pausedAt === null) queueProgram(Date.now() - startedAt, program.totalMs / 60_000);
   }
-  function play(id: BowlId, level = 1) {
+  function countHit() {
+    const key = `campane-colpi-${new Date().toLocaleDateString("sv")}`;
+    let total = hitsToday + 1;
+    try {
+      total = Number(localStorage.getItem(key) ?? 0) + 1;
+      localStorage.setItem(key, String(total));
+    } catch {
+      /* archivio non disponibile */
+    }
+    setHitsToday(total);
+  }
+  function play(id: BowlId, level = 1, part: StrikePart = "pancia") {
     void unlock();
-    dismissHint();
+    countHit();
     setSelected(id);
     setLastPlayed(id);
     setDone(false);
     startTimer();
     try {
-      strike(id, level, 0, strikeAngle.current);
+      strike(id, level, 0, strikeAngle.current, part);
     } catch {
       /* Browser senza uscita audio. */
     }
@@ -352,7 +347,7 @@ export function Temple() {
     void unlock();
     setDone(false);
     setProgramStarted(true);
-    setMode("ascolta");
+    setTab("campane");
     const start = Date.now();
     setStartedAt(start);
     setPausedAt(null);
@@ -408,7 +403,7 @@ export function Temple() {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
       if (
-        mode !== "suona" ||
+        tab !== "campane" ||
         event.repeat ||
         event.ctrlKey ||
         event.metaKey ||
@@ -426,7 +421,7 @@ export function Temple() {
         current.includes(BOWLS[index]!.id) ? current : [...current, BOWLS[index]!.id],
       );
       event.preventDefault();
-      play(BOWLS[index]!.id);
+      play(BOWLS[index]!.id, event.shiftKey ? 0.35 : 1);
     }
     function onKeyUp(event: KeyboardEvent) {
       const key = event.key.toUpperCase();
@@ -450,7 +445,7 @@ export function Temple() {
     };
     // `play` intentionally reads latest selection-independent state through React callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, startedAt, duration, done]);
+  }, [tab, startedAt, duration, done, hitsToday]);
 
   const bowl = BOWL_BY_ID[selected];
   const remaining = endsAt ? endsAt - now : null;
@@ -471,152 +466,54 @@ export function Temple() {
     [path, selectedMinutes, density, interval, usedBowls],
   );
 
+  const chips = (label: string, value: string, options: readonly { id: string; label: string }[], onChange: (id: string) => void) => (
+    <section>
+      <h2>{label}</h2>
+      <div className="n-chips">
+        {options.map((item) => (
+          <button key={item.id} type="button" aria-pressed={value === item.id} className={value === item.id ? "is-on" : ""} onClick={() => onChange(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+  const card = (id: PathId, title: string, detail: string, index: number) => (
+    <button key={id} type="button" aria-pressed={path === id} className={path === id ? "n-card is-on" : "n-card"} disabled={programStarted} onClick={() => setPath(id)}>
+      <i style={{ "--hue": (index * 47 + 25) % 360 } as CSSProperties} />
+      <span>
+        <b>{title}</b>
+        <small>{detail}</small>
+      </span>
+    </button>
+  );
+  const time = remaining !== null ? formatRemaining(pausedAt ? endsAt! - pausedAt : remaining) : null;
+  const startLabel = isSong(path) ? "Suona brano" : "Avvia percorso";
+
   return (
-    <main className="temple mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-5 sm:px-8 sm:py-7">
-      <header className="mb-5 flex items-center justify-between">
-        <h1 className="eyebrow text-xs font-medium text-mist">
-          Campane
-        </h1>
-      </header>
-      <nav className="mode-tabs grid grid-cols-2" aria-label="Modalità">
-        <button
-          className={mode === "suona" ? "mode-tab is-active" : "mode-tab"}
-          aria-pressed={mode === "suona"}
-          onClick={() => setMode("suona")}
-        >
-          Suona
-        </button>
-        <button
-          className={mode === "ascolta" ? "mode-tab is-active" : "mode-tab"}
-          aria-pressed={mode === "ascolta"}
-          onClick={() => setMode("ascolta")}
-        >
-          Ascolta
-        </button>
-      </nav>
-      <section className="instrument-panel mt-4 rounded-2xl px-4 py-5 sm:px-6">
-        <div
-          className={`items-center justify-between gap-3 text-sm text-mist ${mode === "ascolta" || remaining !== null ? "flex min-h-8" : "hidden"}`}
-          aria-live="polite"
-        >
-          <span className="status-label">
-            {mode === "suona"
-              ? ""
-              : programStarted
-                ? `In ascolto · ${lastPlayed ? BOWL_BY_ID[lastPlayed].name : "avvio"}${endless ? " · continuo" : ""}`
-                : ""}
-          </span>
-          {remaining !== null && (
-            <span className="remaining-label">
-              {pausedAt ? "In pausa · " : "Residuo · "}
-              {formatRemaining(pausedAt ? endsAt! - pausedAt : remaining)}
-            </span>
-          )}
-        </div>
-        {mode === "suona" && (
-        <div
-          className="instrument-scene"
-          aria-label="Campane selezionabili"
-        >
-          <span
-            className={
-              sounding.includes(selected) && pausedAt === null
-                ? "sound-halo is-ringing"
-                : "sound-halo"
-            }
-          />
-          {(
-            <div className="bowl-orbit" role="group" aria-label="Seleziona e suona una campana">
-              {BOWLS.map((item, index) => {
-                const angle = (((index * 360) / BOWLS.length - 90) * Math.PI) / 180;
-                const position = {
-                  "--orbit-x": `${Math.cos(angle) * 36}%`,
-                  "--orbit-y": `${Math.sin(angle) * 36}%`,
-                } as CSSProperties;
-                const active = selected === item.id;
-                const on = held.includes(item.id);
-                const ringing = sounding.includes(item.id) && pausedAt === null;
-                const isKeyDown = keyboardDown.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    style={position}
-                    data-sustain={on}
-                    data-ringing={ringing}
-                    data-keydown={isKeyDown}
-                    aria-pressed={active}
-                    aria-keyshortcuts={KEY_MAP[index]}
-                    aria-label={`${item.name}, ${shownHz(item.hz)} hertz`}
-                    onPointerDown={(event) => {
-                      // Suona subito al tocco, così più dita su campane diverse suonano insieme.
-                      if (event.pointerType === "mouse" && event.button !== 0) return;
-                      play(item.id);
-                    }}
-                    onClick={(event) => {
-                      // I click da mouse e touch sono già stati gestiti dal pointerdown; resta la tastiera.
-                      if (event.detail === 0) play(item.id);
-                    }}
-                    className={`bowl-key ${active ? "is-selected" : ""}`}
-                  >
-                    <BowlFace bowl={item.id} className="bowl-key-face" />
-                    <span className="bowl-name">{item.name}</span>
-                    <span className="bowl-hz">{shownHz(item.hz)} Hz</span>
-                    
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div className="instrument-center">
-            <button
-              type="button"
-                            onClick={() => play(selected)}
-              className="bowl-hero"
-              aria-label={`Suona ${bowl.name}, ${shownHz(bowl.hz)} hertz`}
-            >
-              <span className="hit-fx">
-                {photoTest && selected === "thadobati" ? (
-                  <BowlPhotoHero bowl={selected} hits={hits} />
-                ) : (
-                  <Bowl3D
-                    bowl={selected}
-                    hits={hits}
-                    hz={bowl.hz}
-                    angleRef={strikeAngle}
-                    onRubStart={() => {
-                      dismissHint();
-                      void unlock();
-                      startRub(selected);
-                    }}
-                    onRub={updateRub}
-                    onRubEnd={() => stopRub()}
-                    onDamp={() => damp(selected)}
-                    externalRub={rubbingRef}
-                  />
-                )}
-              </span>
-            </button>
-            <p className="center-frequency">
-              {shownHz(bowl.hz)}
-              <span>Hz</span>
+    <main className="n-app">
+      <div className="n-screen">
+        {tab === "campane" && (
+          <div className="n-play">
+            <h1>{bowl.name}</h1>
+            <p>Campana tibetana · {shownHz(bowl)} Hz</p>
+            <p aria-live="polite">
+              {done
+                ? "Il silenzio, con una dissolvenza di otto secondi."
+                : programStarted
+                  ? `In ascolto${endless ? " · continuo" : ""}${time ? ` · ${pausedAt ? "in pausa " : ""}${time}` : ""}`
+                  : time
+                    ? `Residuo ${time}`
+                    : `Colpi di oggi: ${hitsToday}`}
             </p>
-            <h2 className="center-name">{bowl.name}</h2>
-            {hint && (
-              <p className="scene-hint">Tocca il bordo · sfrega piano in senso orario · dopo qualche secondo entra la seconda nota · tieni fermo per smorzare</p>
-            )}
-            {view === "pad" && (
-              <BowlTop
+            <div className="n-stage">
+              <Stage3D
                 bowl={selected}
                 hits={hits}
+                mallet={view === "pad"}
                 angleRef={strikeAngle}
-                rubRef={rubbingRef}
-                onStrike={() => {
-                  dismissHint();
-                  play(selected);
-                }}
+                onStrike={(level, part) => play(selected, level, part)}
                 onRubStart={() => {
-                  dismissHint();
                   void unlock();
                   startRub(selected);
                 }}
@@ -624,230 +521,126 @@ export function Temple() {
                 onRubEnd={() => stopRub()}
                 onDamp={() => damp(selected)}
               />
+            </div>
+            {endsAt !== null && (
+              <div className="n-track">
+                <span style={{ width: `${progress}%` }} />
+              </div>
             )}
-          </div>
-        </div>
-        )}
-
-        {mode === "ascolta" && (
-          <div className="path-grid mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {PATHS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={path === item.id}
-                onClick={() => setPath(item.id)}
-                className={`path-card ${path === item.id ? "is-active" : ""}`}
-              >
-                <span>{item.title}</span>
-                <small>{item.detail}</small>
-              </button>
-            ))}
-          </div>
-        )}
-        {mode === "ascolta" && (
-          <div className="song-section mt-4">
-            <p className="song-heading">Brani pronti</p>
-            <div className="path-grid grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {SONGS.map((item) => (
+            <div className="n-shelf" role="group" aria-label="Scegli una campana">
+              {BOWLS.map((item, index) => (
                 <button
                   key={item.id}
                   type="button"
-                  aria-pressed={path === item.id}
-                  disabled={programStarted}
-                  onClick={() => setPath(item.id)}
-                  className={`path-card ${path === item.id ? "is-active" : ""}`}
+                  className={`n-thumb${selected === item.id ? " is-on" : ""}${sounding.includes(item.id) || keyboardDown.includes(item.id) ? " is-ringing" : ""}`}
+                  aria-pressed={selected === item.id}
+                  aria-keyshortcuts={KEY_MAP[index]}
+                  aria-label={`${item.name}, ${shownHz(item)} hertz`}
+                  onClick={() => play(item.id, 0.8)}
                 >
-                  <span>{item.title}</span>
-                  <small>{item.detail}</small>
-                  <small className="song-length">{Math.round(makeSong(item.id).durationMs / 60_000)} min</small>
+                  {thumbs[index] && <img src={thumbs[index]} alt="" draggable={false} />}
+                  <span>{item.name}</span>
                 </button>
               ))}
             </div>
+            <div className="n-actions">
+              {programStarted ? (
+                <button type="button" onClick={togglePause}>{pausedAt ? "Riprendi" : "Pausa"}</button>
+              ) : (
+                <button type="button" aria-pressed={holding} className={holding ? "is-on" : ""} onClick={toggleHold}>{holding ? "Rilascia" : "Tieni"}</button>
+              )}
+              <button type="button" onClick={hush}>Silenzio</button>
+              <button type="button" aria-pressed={ambient === "acqua"} className={ambient === "acqua" ? "is-on" : ""} onClick={() => chooseAmbient(ambient === "acqua" ? "nessuno" : "acqua")}>Acqua</button>
+            </div>
           </div>
         )}
-        {mode === "ascolta" && path === "parametrica" && (
-          <div className="composition-controls mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="control-label">
-              Densità <span>{density}%</span>
-              <input
-                type="range"
-                min="10"
-                max="90"
-                step="5"
-                value={density}
-                onChange={(e) => setDensity(Number(e.target.value))}
-              />
-            </label>
-            <label className="control-label">
-              Intervallo <span>{(interval / 1000).toFixed(1)} s</span>
-              <input
-                type="range"
-                min="4000"
-                max="18000"
-                step="1000"
-                value={interval}
-                onChange={(e) => setInterval(Number(e.target.value))}
-              />
-            </label>
-            <label className="control-label sm:col-span-2">
-              Ambiente <span>{waterLevel}%</span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={waterLevel}
-                onChange={(e) => setWaterLevel(Number(e.target.value))}
-              />
-            </label>
-            <fieldset className="sm:col-span-2">
-              <legend className="mb-2 text-xs text-mist">Campane incluse</legend>
-              <div className="flex flex-wrap gap-2">
-                {BOWLS.map((item) => (
-                  <label key={item.id} className="bowl-check">
-                    <input
-                      type="checkbox"
-                      checked={usedBowls.includes(item.id)}
-                      onChange={(e) =>
+
+        {(tab === "percorsi" || tab === "brani") && (
+          <div className="n-box">
+            <h1>{tab === "percorsi" ? "Percorsi" : "Brani"}</h1>
+            <p>{tab === "percorsi" ? "Sequenze che si compongono mentre ascolti" : "Brani pronti"}</p>
+            {tab === "percorsi"
+              ? PATHS.map((item, i) => card(item.id, item.title, item.detail, i))
+              : SONGS.map((item, i) => card(item.id, item.title, `${item.detail} · ${Math.round(makeSong(item.id).durationMs / 60_000)} min`, i + 2))}
+            {tab === "percorsi" && path === "parametrica" && (
+              <section className="n-compose">
+                <label>
+                  Densità {density}%
+                  <input type="range" min="10" max="90" step="5" value={density} onChange={(e) => setDensity(Number(e.target.value))} />
+                </label>
+                <label>
+                  Intervallo {(interval / 1000).toFixed(1)} s
+                  <input type="range" min="4000" max="18000" step="1000" value={interval} onChange={(e) => setInterval(Number(e.target.value))} />
+                </label>
+                <label>
+                  Livello ambiente {waterLevel}%
+                  <input type="range" min="0" max="100" value={waterLevel} onChange={(e) => setWaterLevel(Number(e.target.value))} />
+                </label>
+                <div className="n-chips">
+                  {BOWLS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={usedBowls.includes(item.id)}
+                      className={usedBowls.includes(item.id) ? "is-on" : ""}
+                      onClick={() =>
                         setUsedBowls((old) =>
-                          e.target.checked
-                            ? [...old, item.id]
-                            : old.length > 1
-                              ? old.filter((id) => id !== item.id)
-                              : old,
+                          !old.includes(item.id) ? [...old, item.id] : old.length > 1 ? old.filter((id) => id !== item.id) : old,
                         )
                       }
-                    />
-                    {item.name}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <p className="text-xs text-mist sm:col-span-2">
-              La stessa combinazione di durata e parametri genera sempre la stessa sequenza (
-              {composition.length} suoni).
-            </p>
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+                <p>{composition.length} suoni: stessi parametri, stessa sequenza.</p>
+              </section>
+            )}
+            <button type="button" className="n-start" onClick={programStarted ? hush : startPath}>
+              {programStarted ? "Ferma" : startLabel}
+            </button>
           </div>
         )}
-      </section>
-      <section className="controls-panel mt-4 rounded-2xl p-4 sm:p-5">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {mode === "suona" ? (
-            <>
-              <button
-                type="button"
-                aria-pressed={holding}
-                onClick={toggleHold}
-                className={`control-button ${holding ? "is-active" : ""}`}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="8" />
-                  <circle cx="12" cy="12" r="3" fill="currentColor" />
-                </svg>
-                {holding ? "Rilascia" : "Tieni"}
-                
-              </button>
-              <button type="button" onClick={hush} className="control-button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                  <rect x="6" y="6" width="12" height="12" rx="3" />
-                </svg>
-                Silenzio
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={programStarted ? togglePause : startPath}
-                className="control-button is-primary"
-              >
-                {programStarted ? (pausedAt ? "Riprendi" : "Pausa") : isSong(path) ? "Suona brano" : "Avvia percorso"}
 
-              </button>
-              <button type="button" onClick={hush} className="control-button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                  <rect x="6" y="6" width="12" height="12" rx="3" />
-                </svg>
-                Silenzio
-              </button>
-            </>
-          )}
-          <label className="control-label volume-control">
-            Volume <span>{volume}%</span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={volume}
-              aria-label="Volume generale"
-              style={{ "--v": `${volume}%` } as CSSProperties}
-              onChange={(e) => setVolume(Number(e.target.value))}
-            />
-          </label>
-          <div className="select-row" style={{ gridTemplateColumns: mode === "suona" ? "1fr 1fr" : "1fr 1fr 1fr" }}>
-            {mode === "suona" && (
-              <ChipSelect
-                label="Vista"
-                value={view}
-                options={[
-                  { id: "campana", label: "Solo campana" },
-                  { id: "pad", label: "Con pad" },
-                ]}
-                onChange={(id) => setView(id as "campana" | "pad")}
-              />
-            )}
-            <ChipSelect
-              label="Durata"
-              value={duration}
-              options={DURATIONS.map((item) => ({
-                id: item.id,
-                label: item.label
-                  .replace(" minuti", " min")
-                  .replace(" minuto", " min")
-                  .replace(" ore", " h")
-                  .replace(" ora", " h"),
-              }))}
-              onChange={(id) => setDurationAndDeadline(id as DurationId)}
-            />
-            <ChipSelect
-              label="Tono"
-              value={pitch}
-              options={[
+        {tab === "impostazioni" && (
+          <div className="n-box">
+            <h1>Impostazioni</h1>
+            {chips("Durata", duration, DURATIONS, (id) => setDurationAndDeadline(id as DurationId))}
+            {chips(
+              "Tono",
+              pitch,
+              [
                 { id: "profondo", label: "Profondo" },
                 { id: "grave", label: "Grave" },
+                { id: "telefono", label: "Telefono" },
                 { id: "432", label: "432 Hz" },
-              ]}
-              onChange={(id) => setPitch(id as "profondo" | "grave" | "432")}
-            />
-            <ChipSelect
-              label="Ambiente"
-              value={ambient}
-              options={AMBIENTS}
-              onChange={(id) => chooseAmbient(id as AmbientKind)}
-            />
-          </div>
-        </div>
-        {remaining !== null && (
-          <div className="mt-3">
-            <div className="timer-track">
-              <span style={{ width: `${progress}%` }} />
-            </div>
-            <p className="mt-2 text-center font-display text-2xl text-parchment tabular-nums">
-              {formatRemaining(pausedAt ? endsAt! - pausedAt : remaining)}{" "}
-              <span className="font-sans text-xs text-mist">residui</span>
-            </p>
+              ],
+              (id) => setPitch(id as "profondo" | "grave" | "telefono" | "432"),
+            )}
+            {chips("Ambiente", ambient, AMBIENTS, (id) => chooseAmbient(id as AmbientKind))}
+            {chips(
+              "Vista",
+              view,
+              [
+                { id: "pad", label: "Con battente" },
+                { id: "campana", label: "Solo campana" },
+              ],
+              (id) => setView(id as "campana" | "pad"),
+            )}
+            <section>
+              <h2>Volume {volume}%</h2>
+              <input type="range" min="0" max="100" value={volume} aria-label="Volume generale" onChange={(e) => setVolume(Number(e.target.value))} />
+            </section>
           </div>
         )}
-        {done && (
-          <p className="mt-3 text-center font-display text-2xl text-parchment">
-            Il silenzio, con una dissolvenza di otto secondi.
-          </p>
-        )}
-      </section>
-      {mode === "ascolta" && (
-        <footer className="mt-4 text-center text-xs text-mist">{`Ambiente ${waterLevel}%`}</footer>
-      )}
+      </div>
+      <nav className="n-tabs" aria-label="Sezioni">
+        {(["campane", "percorsi", "brani", "impostazioni"] as const).map((id) => (
+          <button key={id} type="button" aria-pressed={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>
+            {id[0]!.toUpperCase() + id.slice(1)}
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }

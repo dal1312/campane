@@ -1,3 +1,4 @@
+import { asset } from "./asset.ts";
 export const FUNDAMENTAL_HZ = 432;
 
 /** Moltiplicatore di tonalita: 1 = 432 Hz originale, 0.5 = un'ottava piu grave (tutte le consonanze restano uguali). */
@@ -106,6 +107,21 @@ export const BOWLS = [
 
 export type BowlId = (typeof BOWLS)[number]["id"];
 
+export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
+  return bowl.id === "naga" && scale === 0.5 ? 305 : bowl.hz * scale;
+}
+
+// Colpo "feltro morbido": attacco breve, coda lunga, pochi parziali con battimento.
+const SOFT_STRIKE: BowlMode[] = [
+  { ratio: 1, gain: 0.5, decay: 20, beatHz: 0.6 },
+  { ratio: 2.71, gain: 0.14, decay: 9, beatHz: 0.9 },
+  { ratio: 5.12, gain: 0.025, decay: 3, beatHz: 1.3 },
+];
+export const STRIKE_SECONDS = 20;
+
+/** Punto toccato: pesi dei tre parziali. */
+const PART_TONE = { bordo: [1, 1, 1.8], pancia: [1, 1, 1], fondo: [0.9, 0.6, 0.25] } as const;
+
 export const BOWL_BY_ID = Object.fromEntries(BOWLS.map((bowl) => [bowl.id, bowl])) as Record<
   BowlId,
   (typeof BOWLS)[number]
@@ -134,16 +150,10 @@ export const AMBIENTS: { id: AmbientKind; label: string }[] = [
   { id: "onde", label: "Onde" },
   { id: "vento", label: "Vento" },
 ];
-/** hp/lp: filtri; lfo: oscillazione lenta del filtro; scale: volume relativo */
-const AMBIENT_TUNING: Record<Exclude<AmbientKind, "nessuno">, { hp: number; lp: number; lfo: number; depth: number; scale: number; seconds: number }> = {
-  acqua: { hp: 140, lp: 1400, lfo: 0.12, depth: 160, scale: 1, seconds: 12 },
-  ruscello: { hp: 180, lp: 5200, lfo: 0.15, depth: 500, scale: 0.9, seconds: 12 },
-  pioggia: { hp: 350, lp: 10500, lfo: 0.05, depth: 900, scale: 0.8, seconds: 12 },
-  onde: { hp: 45, lp: 6500, lfo: 0.06, depth: 600, scale: 1.0, seconds: 18 },
-  vento: { hp: 120, lp: 950, lfo: 0.09, depth: 320, scale: 0.9, seconds: 14 },
-};
 let ambientKind: AmbientKind = "acqua";
 const ambientBuffers: Partial<Record<AmbientKind, AudioBuffer>> = {};
+const ambientLoading = new Set<AmbientKind>();
+let ambientWanted = false;
 const voices = new Map<BowlId, Voice>();
 const sustaining = new Set<BowlId>();
 let masterLevel = 0.72;
@@ -153,11 +163,7 @@ let bathTimers: number[] = [];
 let bathPulse: number | null = null;
 let water: {
   src: AudioBufferSourceNode;
-  high: BiquadFilterNode;
-  low: BiquadFilterNode;
   gain: GainNode;
-  lfo: OscillatorNode;
-  scale: number;
 } | null = null;
 
 const BATH: { id: BowlId; at: number }[] = [
@@ -274,7 +280,7 @@ function stopVoice(id: BowlId, fadeSec: number, at?: number) {
 
 /** `delaySec`: tra quanti secondi suona, sul clock audio (preciso anche a pagina in background). */
 /** spot = angolo del colpo sul bordo (radianti): cambia timbro, intonazione minima e posizione stereo. */
-export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
+export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part: keyof typeof PART_TONE = "pancia") {
   const audio = context();
   const output = master;
   if (!output) return;
@@ -283,6 +289,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   const now = audio.currentTime + Math.max(0, delaySec);
   stopVoice(id, 0.05, delaySec > 0 ? now : undefined);
   const dest = audio.createGain();
+  dest.gain.setValueAtTime(0.6, now);
   const pan = audio.createStereoPanner();
   pan.pan.value = Math.cos(spot) * 0.4;
   dest.connect(pan);
@@ -293,54 +300,51 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5) {
   const gains: GainNode[] = [];
 
   if (!noiseBuffer) {
-    const length = Math.floor(audio.sampleRate * 0.14);
+    const length = Math.floor(audio.sampleRate * 0.09);
     noiseBuffer = audio.createBuffer(1, length, audio.sampleRate);
     const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
   }
   const noise = audio.createBufferSource();
   noise.buffer = noiseBuffer;
   const tick = audio.createBiquadFilter();
   tick.type = "lowpass";
-  tick.frequency.value = Math.min(1700, Math.max(120, bowl.hz * pitchScale * (1.3 + 1.1 * bright)));
+  const fundamental = bowlFrequency(bowl, pitchScale);
+  tick.frequency.value = fundamental * 2;
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
-  tickGain.gain.setValueAtTime(bowl.impact * bed, now);
-  tickGain.gain.exponentialRampToValueAtTime(FLOOR, now + 0.075);
+  const strength = Math.min(1, Math.max(0.05, velocity));
+  tickGain.gain.value = 0.18 * strength * bed;
   noise.connect(tick);
   tick.connect(tickGain);
   tickGain.connect(dest);
   noise.start(now);
-  noise.stop(now + 0.14);
+  noise.stop(now + 0.09);
 
-  for (const [index, mode] of bowl.modes.entries()) {
-    const splitHz = mode.beatHz ?? 0;
-    const tones =
-      splitHz > 0
-        ? [
-            { offset: 0, share: 0.7 },
-            { offset: splitHz, share: 0.3 },
-          ]
-        : [{ offset: 0, share: 1 }];
+  for (const [index, mode] of SOFT_STRIKE.entries()) {
+    const tones = [
+      { offset: 0, share: 0.6 },
+      { offset: mode.beatHz ?? 0, share: 0.4 },
+    ];
     for (const tone of tones) {
       const osc = audio.createOscillator();
       osc.type = "sine";
-      osc.frequency.value = bowl.hz * pitchScale * mode.ratio + tone.offset;
+      osc.frequency.value = fundamental * mode.ratio + tone.offset;
       osc.detune.value = Math.sin(spot) * 4 * (index + 1);
       const gain = audio.createGain();
       const level =
-        mode.gain * tone.share * bed * Math.min(1, Math.max(0.05, velocity)) * (index === 0 ? 1 : 0.45 + 0.65 * bright);
+        mode.gain * PART_TONE[part][index]! * tone.share * bed * strength * (index === 0 ? 1 : 0.45 + 0.65 * bright);
+      const sustained = hold && index === 0;
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + (index === 0 ? 0.03 : 0.045));
-      if (hold && index === 0) {
-        gain.gain.exponentialRampToValueAtTime(Math.max(level * 0.72, FLOOR), now + 3.2);
-      } else {
-        gain.gain.exponentialRampToValueAtTime(FLOOR, now + mode.decay);
-      }
+      gain.gain.exponentialRampToValueAtTime(level, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(
+        sustained ? Math.max(level * 0.72, FLOOR) : FLOOR,
+        now + (sustained ? 3.2 : mode.decay),
+      );
       osc.connect(gain);
       gain.connect(dest);
       osc.start(now);
-      if (!(hold && index === 0)) osc.stop(now + mode.decay + 0.2);
+      if (!sustained) osc.stop(now + mode.decay + 0.2);
       oscs.push(osc);
       gains.push(gain);
     }
@@ -365,7 +369,7 @@ export function isSustaining(id: BowlId) {
 export function setWater(level: number) {
   waterMix = Math.min(1, Math.max(0, level));
   if (!water || !ctx) return;
-  water.gain.gain.setTargetAtTime((0.08 + waterMix * 0.34) * water.scale, ctx.currentTime, 0.08);
+  water.gain.gain.setTargetAtTime(ambientGain(), ctx.currentTime, 0.08);
 }
 
 export function holdAudio(paused: boolean) {
@@ -391,281 +395,59 @@ export function stopBath() {
   }
 }
 
-/** Sintetizza un canale dell'ambiente. Ogni canale usa numeri casuali propri, così il suono è largo e non "dentro la testa". */
-function renderAmbientChannel(kind: Exclude<AmbientKind, "nessuno">, rate: number, length: number, channel: number): Float32Array {
-  const raw = new Float32Array(length);
-  const seconds = length / rate;
-  // frequenze lente con un numero intero di cicli nel buffer: l'inizio e la fine combaciano e il giro non si sente
-  const cyc = (f: number) => Math.max(1, Math.round(f * seconds)) / seconds;
-  const phase = () => Math.random() * Math.PI * 2;
-  if (kind === "acqua") {
-    let body = 0;
-    let trickle = 0;
-    let drop = 0;
-    let sinceDrop = rate;
-    const lfo = cyc(0.13);
-    const ph = phase();
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      body = body * 0.992 + white * 0.008;
-      trickle = trickle * 0.9 + white * 0.045;
-      const t = i / rate;
-      const swell = 0.86 + 0.14 * Math.sin(Math.PI * 2 * lfo * t + ph);
-      sinceDrop += 1;
-      if (sinceDrop > rate * 0.7 && Math.random() < 1 / (rate * 0.9)) {
-        drop = 0.25;
-        sinceDrop = 0;
-      }
-      drop *= 0.9994;
-      raw[i] = (body * 1.4 + trickle * 0.18) * swell + trickle * drop * 0.35;
-    }
-  } else if (kind === "ruscello") {
-    // mormorio continuo con onde lente irregolari + bollicine morbide di varie altezze
-    let body = 0;
-    let mid = 0;
-    const freqs = [cyc(0.37), cyc(0.83), cyc(1.9)];
-    const phases = [phase(), phase(), phase()];
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      body = body * 0.7 + white * 0.3;
-      mid = mid * 0.96 + white * 0.04;
-      const t = i / rate;
-      const flow =
-        0.7 +
-        0.15 * Math.sin(2 * Math.PI * freqs[0]! * t + phases[0]!) +
-        0.1 * Math.sin(2 * Math.PI * freqs[1]! * t + phases[1]!) +
-        0.05 * Math.sin(2 * Math.PI * freqs[2]! * t + phases[2]!);
-      raw[i] = (body * 0.25 + mid * 1.6) * flow;
-    }
-    // borbottio: tante bollicine che salgono d'altezza in fretta (il suono tipico dell'acqua che scorre)
-    const bubbles = Math.floor(seconds * 85);
-    for (let n = 0; n < bubbles; n += 1) {
-      const at = Math.floor(Math.random() * length);
-      const f0 = 220 + Math.pow(Math.random(), 1.6) * 2600;
-      const rise = 6 + Math.random() * 22;
-      const dur = Math.floor(rate * (0.02 + Math.random() * 0.07));
-      const amp = (0.012 + Math.pow(Math.random(), 2.2) * 0.1) * (1 - Math.min(0.6, f0 / 5000));
-      let ph = Math.random() * Math.PI * 2;
-      for (let k = 0; k < dur; k += 1) {
-        const t = k / rate;
-        const u = k / dur;
-        const env = Math.min(1, u * 9) * Math.exp(-u * 3.2);
-        ph += (2 * Math.PI * f0 * (1 + rise * t)) / rate;
-        raw[(at + k) % length] += Math.sin(ph) * env * amp;
-      }
-    }
-    // piccoli schizzi: rumore chiaro molto breve
-    const splashes = Math.floor(seconds * 4);
-    for (let n = 0; n < splashes; n += 1) {
-      const at = Math.floor(Math.random() * length);
-      const dur = Math.floor(rate * (0.025 + Math.random() * 0.04));
-      const color = 0.25 + Math.random() * 0.5;
-      const amp = 0.03 + Math.random() * 0.07;
-      let lp = 0;
-      for (let k = 0; k < dur; k += 1) {
-        lp += color * ((Math.random() * 2 - 1) - lp);
-        raw[(at + k) % length] += lp * Math.sin((Math.PI * k) / dur) * amp;
-      }
-    }
-  } else if (kind === "pioggia") {
-    // letto di pioggia (roscio alto + corpo del tetto) che respira piano, più tre tipi di gocce
-    let hiss = 0;
-    let roof = 0;
-    const f1 = cyc(0.07);
-    const f2 = cyc(0.19);
-    const p1 = phase();
-    const p2 = phase();
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      hiss = hiss * 0.5 + white * 0.5;
-      roof = roof * 0.97 + white * 0.03;
-      const t = i / rate;
-      const breath = 1 + 0.22 * Math.sin(2 * Math.PI * f1 * t + p1) + 0.12 * Math.sin(2 * Math.PI * f2 * t + p2);
-      raw[i] = (hiss * 0.42 + roof * 2.4) * breath;
-    }
-    const drops = Math.floor(seconds * 190);
-    for (let n = 0; n < drops; n += 1) {
-      const at = Math.floor(Math.random() * length);
-      const amp = 0.12 + Math.pow(Math.random(), 3) * 1.5;
-      const kind3 = Math.random();
-      if (kind3 < 0.68) {
-        // colpetto su una superficie dura: breve rumore, di timbro più o meno scuro
-        const dur = Math.floor(rate * (0.008 + Math.random() * 0.012));
-        const tau = rate * (0.0015 + Math.random() * 0.0025);
-        const color = 0.15 + Math.random() * 0.7;
-        let lp = 0;
-        for (let k = 0; k < dur; k += 1) {
-          lp += color * ((Math.random() * 2 - 1) - lp);
-          raw[(at + k) % length] += lp * Math.exp(-k / tau) * amp * 1.6;
-        }
-      } else if (kind3 < 0.94) {
-        // goccia che suona: sinusoide acuta che si spegne subito
-        const f = 1800 + Math.random() * 3600;
-        const dur = Math.floor(rate * 0.03);
-        const tau = rate * (0.005 + Math.random() * 0.006);
-        for (let k = 0; k < dur; k += 1) {
-          raw[(at + k) % length] += Math.sin((2 * Math.PI * f * k) / rate) * Math.exp(-k / tau) * amp * 0.45;
-        }
-      } else {
-        // goccia grossa in una pozza: "plop" più basso con un piccolo salto verso l'alto
-        const f0 = 320 + Math.random() * 600;
-        const dur = Math.floor(rate * 0.09);
-        const tau = rate * 0.02;
-        let ph = 0;
-        for (let k = 0; k < dur; k += 1) {
-          ph += (2 * Math.PI * f0 * (1 + 0.5 * (k / dur))) / rate;
-          raw[(at + k) % length] += Math.sin(ph) * Math.exp(-k / tau) * amp * 0.5;
-        }
-      }
-    }
-  } else if (kind === "onde") {
-    // onde di durata e forza diverse: si gonfiano, si frangono con rumore chiaro, poi la schiuma
-    // si ritira scurendosi e frizzando, e c'è un attimo di quiete prima della successiva
-    const starts = [0.5, 6.3, 12.2].map((t) => (t + channel * 0.35 + (Math.random() - 0.5) * 0.5) % seconds);
-    const lengths = [5.8, 5.9, 6.1];
-    const forces = [0, 1, 2].map(() => 0.72 + Math.random() * 0.28);
-    const env = new Float32Array(length);
-    for (let i = 0; i < length; i += 1) {
-      const t = i / rate;
-      let e = 0;
-      for (let w = 0; w < 3; w += 1) {
-        const u = (((t - starts[w]!) % seconds + seconds) % seconds) / lengths[w]!;
-        if (u >= 1) continue;
-        const swell = u < 0.3 ? Math.pow(Math.sin((u / 0.3) * (Math.PI / 2)), 1.8) : Math.exp(-(u - 0.3) * 4.2);
-        e += swell * forces[w]!;
-      }
-      env[i] = e;
-    }
-    let body = 0;
-    let rumble = 0;
-    let fizz = 0;
-    for (let i = 0; i < length; i += 1) {
-      const e = Math.min(1.2, env[i]!);
-      const white = Math.random() * 2 - 1;
-      // timbro che segue la forza: chiaro quando l'onda si frange, scuro quando si ritira
-      const cutoff = 500 + 4200 * Math.pow(e, 1.3);
-      body += (1 - Math.exp((-2 * Math.PI * cutoff) / rate)) * (white - body);
-      rumble = (rumble + white * 0.02) * 0.998;
-      // piccole bollicine di schiuma, più fitte dove c'è più acqua
-      if (Math.random() < 0.0035 * e * e) fizz += (Math.random() - 0.5) * 0.8;
-      fizz *= 0.9;
-      raw[i] = body * (0.05 + 1.8 * e) + rumble * (1.5 + 4 * e) + fizz * 0.5;
-    }
-  } else {
-    // vento: soffio rosa, rombo basso e un fischio leggero che cambia altezza con le raffiche
-    let pink = 0;
-    let low = 0;
-    let y1 = 0;
-    let y2 = 0;
-    const slow = cyc(1 / 7);
-    const quick = cyc(1 / 3.1);
-    const ph = phase();
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      pink = pink * 0.96 + white * 0.04;
-      low = low * 0.9995 + white * 0.0005;
-      const t = i / rate;
-      const gust = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * slow * t + 0.8 * Math.sin(2 * Math.PI * quick * t) + ph), 1.6);
-      const centre = 520 + 380 * gust;
-      const r = 0.9985;
-      const y = 2 * r * Math.cos((2 * Math.PI * centre) / rate) * y1 - r * r * y2 + white * (1 - r) * 0.5;
-      y2 = y1;
-      y1 = y;
-      raw[i] = (pink * 1.6 + low * 8) * gust + y * 4.5 * gust * gust;
-    }
-  }
-  return raw;
+/** Registrazioni vere (fonti e licenze in public/audio/ambient/FONTI.json). */
+function loadAmbient(audio: AudioContext, kind: Exclude<AmbientKind, "nessuno">) {
+  if (ambientLoading.has(kind)) return;
+  ambientLoading.add(kind);
+  void fetch(asset(`/audio/ambient/${kind}.mp3`))
+    .then((response) => {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.arrayBuffer();
+    })
+    .then((data) => audio.decodeAudioData(data))
+    .then((buffer) => {
+      ambientBuffers[kind] = buffer;
+      if (ambientWanted) startWater();
+    })
+    .catch(() => {
+      /* Registrazione non disponibile: si resta senza ambiente. */
+    })
+    .finally(() => ambientLoading.delete(kind));
 }
 
-/** Filtra nella banda dell'ambiente, in modo circolare (nessuno stacco quando il suono ricomincia). */
-function bandLimit(raw: Float32Array, rate: number, hp: number, lp: number): Float32Array {
-  const length = raw.length;
-  const tmp = new Float32Array(length * 2);
-  tmp.set(raw, 0);
-  tmp.set(raw, length);
-  const hpA = Math.exp((-2 * Math.PI * hp) / rate);
-  const lpB = 1 - Math.exp((-2 * Math.PI * lp) / rate);
-  for (let pass = 0; pass < 2; pass += 1) {
-    let y = 0;
-    let xPrev = 0;
-    for (let i = 0; i < tmp.length; i += 1) {
-      const x = tmp[i]!;
-      y = hpA * (y + x - xPrev);
-      xPrev = x;
-      tmp[i] = y;
-    }
-    let l = 0;
-    for (let i = 0; i < tmp.length; i += 1) {
-      l += lpB * (tmp[i]! - l);
-      tmp[i] = l;
-    }
-  }
-  return tmp.slice(length);
-}
-
-/** Costruisce 12-18 secondi di ambiente stereo che si ripetono senza stacchi. */
-function buildAmbient(audio: AudioContext, kind: Exclude<AmbientKind, "nessuno">): AudioBuffer {
-  const cached = ambientBuffers[kind];
-  if (cached) return cached;
-  const rate = audio.sampleRate;
-  const tune = AMBIENT_TUNING[kind];
-  const length = Math.floor(rate * tune.seconds);
-  const buffer = audio.createBuffer(2, length, rate);
-  const channels = [0, 1].map((channel) => bandLimit(renderAmbientChannel(kind, rate, length, channel), rate, tune.hp, tune.lp));
-  // normalizzo sul volume vero (RMS) di entrambi i canali: i suoni con energia fuori banda non restano muti
-  let energy = 0;
-  for (const data of channels) for (let i = 0; i < length; i += 1) energy += data[i]! * data[i]!;
-  const rms = Math.sqrt(energy / (length * 2)) || 0.0001;
-  const gainTo = 0.14 / rms;
-  channels.forEach((data, c) => {
-    const out = buffer.getChannelData(c);
-    for (let i = 0; i < length; i += 1) out[i] = Math.tanh(data[i]! * gainTo) * 0.9;
-  });
-  ambientBuffers[kind] = buffer;
-  return buffer;
-}
+const ambientGain = () => 0.25 + waterMix * 0.9;
 
 export function startWater() {
+  ambientWanted = true;
   if (ambientKind === "nessuno") return;
   const audio = context();
   const dest = bed;
   if (!dest || water) return;
-  const tuning = AMBIENT_TUNING[ambientKind];
+  const buffer = ambientBuffers[ambientKind];
+  if (!buffer) {
+    loadAmbient(audio, ambientKind);
+    return;
+  }
   const src = audio.createBufferSource();
-  src.buffer = buildAmbient(audio, ambientKind);
+  src.buffer = buffer;
   src.loop = true;
-  const high = audio.createBiquadFilter();
-  high.type = "highpass";
-  high.frequency.value = tuning.hp;
-  const low = audio.createBiquadFilter();
-  low.type = "lowpass";
-  low.frequency.value = tuning.lp;
-  const lfo = audio.createOscillator();
-  lfo.frequency.value = tuning.lfo;
-  const lfoGain = audio.createGain();
-  lfoGain.gain.value = tuning.depth;
-  lfo.connect(lfoGain);
-  lfoGain.connect(low.frequency);
   const gain = audio.createGain();
   const now = audio.currentTime;
   gain.gain.value = 0.04;
   gain.gain.setValueAtTime(0.04, now);
-  gain.gain.linearRampToValueAtTime((0.08 + waterMix * 0.34) * tuning.scale, now + 1.2);
-  src.connect(high);
-  high.connect(low);
-  low.connect(gain);
+  gain.gain.linearRampToValueAtTime(ambientGain(), now + 1.2);
+  src.connect(gain);
   gain.connect(dest);
   src.start(now);
-  lfo.start(now);
-  water = { src, high, low, gain, lfo, scale: tuning.scale };
+  water = { src, gain };
 }
 
 /** Cambia l'ambiente: se sta già suonando, passa al nuovo con una breve dissolvenza. */
 export function setAmbient(kind: AmbientKind) {
-  const was = water !== null;
+  const was = ambientWanted;
   ambientKind = kind;
   if (was) stopWater(1.2);
-  if (kind !== "nessuno" && was) startWater();
+  if (was) startWater();
 }
 
 function stopWater(fadeSec: number) {
@@ -686,15 +468,7 @@ function stopWater(fadeSec: number) {
         /* already stopped */
       }
       node.src.disconnect();
-      node.high.disconnect();
-      node.low.disconnect();
       node.gain.disconnect();
-      try {
-        node.lfo.stop();
-      } catch {
-        /* already stopped */
-      }
-      node.lfo.disconnect();
     },
     fadeSec * 1000 + 80,
   );
@@ -755,7 +529,7 @@ export function startRub(id: BowlId) {
     for (const offset of tones) {
       const osc = audio.createOscillator();
       osc.type = "sine";
-      osc.frequency.value = bowl.hz * pitchScale * mode.ratio + offset;
+      osc.frequency.value = bowlFrequency(bowl, pitchScale) * mode.ratio + offset;
       osc.connect(g);
       osc.start(now);
       oscs.push(osc);
@@ -773,7 +547,7 @@ export function startRub(id: BowlId) {
   noise.loop = true;
   const band = audio.createBiquadFilter();
   band.type = "bandpass";
-  band.frequency.value = bowl.hz * pitchScale * 2;
+  band.frequency.value = bowlFrequency(bowl, pitchScale) * 2;
   band.Q.value = 8;
   const noiseGain = audio.createGain();
   noiseGain.gain.value = 0;
@@ -813,7 +587,7 @@ export function updateRub(speed: number, angle: number, pressure = 0.5) {
   rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.7 * screech + 0.5 * bloom, now, bloom ? 1.2 : 0.2);
   rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.8 * screech + 0.16 * bloom, now, bloom ? 1.6 : 0.2);
   rub.noiseGain.gain.setTargetAtTime(amp * 0.012 + screech * 0.06, now, 0.15);
-  rub.band.frequency.setTargetAtTime(BOWL_BY_ID[rub.id].hz * pitchScale * (2 + 3 * screech), now, 0.2);
+  rub.band.frequency.setTargetAtTime(bowlFrequency(BOWL_BY_ID[rub.id], pitchScale) * (2 + 3 * screech), now, 0.2);
   rub.pan.pan.setTargetAtTime(Math.cos(angle) * 0.4, now, 0.15);
 }
 
@@ -848,6 +622,7 @@ export function damp(id: BowlId) {
 }
 
 export function silence() {
+  ambientWanted = false;
   if (ringTail) {
     ringTail.gain.cancelScheduledValues(context().currentTime);
     ringTail.gain.setTargetAtTime(0, context().currentTime, 0.2);
@@ -863,6 +638,7 @@ export function silence() {
 }
 
 export function fadeOut(seconds = 6) {
+  ambientWanted = false;
   stopBath();
   stopWater(seconds);
   for (const id of [...sustaining]) sustaining.delete(id);

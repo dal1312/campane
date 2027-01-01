@@ -180,60 +180,6 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-/** Tessuto del cuscino: trama fine in due direzioni, per colore e rilievo. */
-function fabricTexture() {
-  const N = 256;
-  const c = document.createElement("canvas");
-  c.width = c.height = N;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#8a8a8a";
-  g.fillRect(0, 0, N, N);
-  for (let i = 0; i < N; i += 2) {
-    g.fillStyle = `rgba(255,255,255,${0.12 + Math.random() * 0.1})`;
-    g.fillRect(i, 0, 1, N);
-    g.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.1})`;
-    g.fillRect(0, i, N, 1);
-  }
-  for (let i = 0; i < 1500; i++) {
-    g.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,.08)" : "rgba(0,0,0,.1)";
-    g.fillRect(Math.random() * N, Math.random() * N, 1 + Math.random() * 2, 1);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(7, 3);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-/** Disco d'acqua di raggio 1, con anelli concentrici: le onde si calcolano ogni fotogramma. */
-const WATER_RINGS = 22;
-const WATER_SEG = 56;
-function waterGeometry() {
-  const pos = new Float32Array((WATER_RINGS + 1) * WATER_SEG * 3);
-  for (let i = 0; i <= WATER_RINGS; i++) {
-    for (let j = 0; j < WATER_SEG; j++) {
-      const r = i / WATER_RINGS;
-      const a = (j / WATER_SEG) * Math.PI * 2;
-      pos.set([Math.cos(a) * r, 0, Math.sin(a) * r], (i * WATER_SEG + j) * 3);
-    }
-  }
-  const idx: number[] = [];
-  for (let i = 0; i < WATER_RINGS; i++) {
-    for (let j = 0; j < WATER_SEG; j++) {
-      const a = i * WATER_SEG + j;
-      const b = i * WATER_SEG + ((j + 1) % WATER_SEG);
-      const c = (i + 1) * WATER_SEG + j;
-      const d = (i + 1) * WATER_SEG + ((j + 1) % WATER_SEG);
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return geo;
-}
 
 type Api = {
   setBowl: (id: BowlId) => void;
@@ -364,51 +310,10 @@ export function Bowl3D({
       new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }),
     );
     shadow.rotation.x = -Math.PI / 2;
-    const CUSHION_TOP = 0.12;
     shadow.position.y = -0.005;
     scene.add(shadow);
 
-    // cuscino di tessuto sotto la campana
-    const fabric = fabricTexture();
-    const cushionMat = new THREE.MeshPhysicalMaterial({
-      color: "#4d1f19",
-      map: fabric,
-      bumpMap: fabric,
-      bumpScale: 1.4,
-      roughness: 1,
-      metalness: 0,
-      sheen: 1,
-      sheenColor: new THREE.Color("#9a5645"),
-      sheenRoughness: 0.55,
-    });
-    const cushionGeo = new THREE.LatheGeometry(
-      [
-        [0, 0], [0.92, 0], [0.985, 0.025], [1, 0.055], [0.985, 0.088], [0.93, 0.108], [0.75, 0.119], [0.35, 0.123], [0, 0.121],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-      96,
-    );
-    const cushion = new THREE.Mesh(cushionGeo, cushionMat);
-    cushion.receiveShadow = true;
-    cushion.position.y = -0.123 * 0.3;
-    pivot.add(cushion);
 
-    // acqua nella campana: si increspa quando suona
-    const waterGeo = waterGeometry();
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      color: "#0d1a17",
-      metalness: 0,
-      roughness: 0.03,
-      transparent: true,
-      opacity: 0.5,
-      envMapIntensity: 1.8,
-      clearcoat: 1,
-      clearcoatRoughness: 0.03,
-      side: THREE.DoubleSide,
-    });
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.renderOrder = 2;
-    pivot.add(water);
-    const waterPos = waterGeo.attributes.position as THREE.BufferAttribute;
 
     // luce che corre sul bordo quando la campana suona (la campana resta ferma)
     const rimGlowMat = new THREE.MeshBasicMaterial({
@@ -446,12 +351,9 @@ export function Bowl3D({
     const dust = new THREE.Points(dustGeo, dustMat);
     scene.add(dust);
 
-    // sagoma invisibile della campana: proietta l'ombra sul cuscino senza ombreggiare se stessa
-    const casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
-    let caster: THREE.Mesh | null = null;
 
     const MALLET_SCALE = 1.4; // batacchio piu grande, in proporzione alla campana
-    const MALLET_ANGLE = 0.2; // quasi verticale, come nella foto: la mano sta sopra e la testa di feltro tocca il bordo da fuori
+    const MALLET_ANGLE = 0.39;
     const mallet = new THREE.Group();
     const woodMap = woodTexture();
     const feltMap = feltTexture();
@@ -459,7 +361,7 @@ export function Bowl3D({
       color: "#ffffff",
       map: woodMap,
       bumpMap: woodMap,
-      bumpScale: 0.6,
+      bumpScale: 0.018,
       roughness: 0.48,
       metalness: 0,
       clearcoat: 0.35,
@@ -469,7 +371,7 @@ export function Bowl3D({
       color: "#2a2420",
       map: feltMap,
       bumpMap: feltMap,
-      bumpScale: 1.2,
+      bumpScale: 0.012,
       roughness: 1,
       metalness: 0,
       sheen: 1,
@@ -477,8 +379,7 @@ export function Bowl3D({
       sheenRoughness: 0.7,
     });
     // testa di feltro (blocco morbido), collo di cuoio e manico di legno che sale verso la mano
-    // come nella foto: impugnatura di legno tornita con due rigonfiamenti, testa cilindrica di feltro nero piu' larga
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.32, 32), leather);
+    const head = new THREE.Mesh(new THREE.LatheGeometry([[0,-0.16],[0.051,-0.16],[0.064,-0.15],[0.066,-0.13],[0.066,0.13],[0.064,0.15],[0.051,0.16],[0,0.16]].map(([r,y]) => new THREE.Vector2(r,y)), 40), leather);
     head.position.y = 0.07;
     const handleProfile = [
       [0.046, 0], [0.034, 0.03], [0.031, 0.05], [0.05, 0.085], [0.052, 0.098], [0.036, 0.128],
@@ -486,7 +387,8 @@ export function Bowl3D({
     ].map(([r, y]) => new THREE.Vector2(r, y * 1.5));
     const handle = new THREE.Mesh(new THREE.LatheGeometry(handleProfile, 32), wood);
     handle.position.y = 0.23;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.0001, 0.0001, 0.0001, 3), leather);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.054, 0.025, 32), leather);
+    collar.position.y = 0.235;
     handle.castShadow = true;
     head.castShadow = true;
     mallet.add(handle, head, collar);
@@ -506,8 +408,6 @@ export function Bowl3D({
     let last0 = performance.now();
     let strikeAt = -1;
     let pending = false;
-    let baseScale = 1;
-    let pop = 1; // 0 -> 1 quando cambia campana
     let amp = 0;
     let t0 = 0;
     let freq = 12;
@@ -538,47 +438,26 @@ export function Bowl3D({
         mesh = new THREE.Mesh(geo, material);
         mesh.receiveShadow = true;
         pivot.add(mesh);
-        caster = new THREE.Mesh(geo, casterMat);
-        caster.castShadow = true;
-        pivot.add(caster);
       } else {
         mesh.geometry = geo;
-        if (caster) caster.geometry = geo;
       }
       {
-        // acqua: livello e raggio dalla parete interna vera
-        let innerMin = Infinity;
-        for (let j = Math.floor(n * 0.58); j < n; j++) innerMin = Math.min(innerMin, prof[j].y);
-        const level = innerMin + 0.24 * (top - innerMin);
-        let radius = 0.3;
-        let gap = Infinity;
-        for (let j = Math.floor(n * 0.58); j < n * 0.92; j++) {
-          const dy = Math.abs(prof[j].y - level);
-          if (dy < gap && prof[j].x > 0.15) {
-            gap = dy;
-            radius = prof[j].x;
-          }
-        }
-        water.position.y = level;
-        water.scale.set(radius * 0.985, 1, radius * 0.985);
         rimGlow.position.y = top;
         rimGlow.scale.set(s.rim, 1, s.rim);
       }
-      material.color.set(s.color).lerp(new THREE.Color("#ffffff"), 0.72).multiplyScalar(3);
+      material.color.set(s.color).lerp(new THREE.Color("#fff3de"), 0.64).multiplyScalar(2.2);
       currentBowl = id;
       material.map = skins.get(id) ?? null;
       material.bumpMap = skins.get(id) ?? bump;
       material.needsUpdate = true;
       loadSkin(id);
-      material.roughness = s.rough;
+      material.roughness = Math.min(0.85, s.rough + 0.1);
       material.bumpScale = s.bump;
       const fit = (s.pedestal ? 0.74 : 1) / Math.sqrt(Math.max(s.belly, s.rim));
-      baseScale = fit;
+      pivot.scale.setScalar(fit);
+      pivot.rotation.set(0.24, 0, 0);
       shadow.scale.setScalar(Math.max(s.belly, s.rim) * 1.25 * fit + 0.05);
-      pivot.position.y = (s.pedestal ? -0.12 : 0.02) + CUSHION_TOP;
-      const cushionR = Math.max(s.belly, s.rim) * 1.4 + 0.08;
-      cushion.scale.set(cushionR, 0.3, cushionR);
-      pop = 0;
+      pivot.position.y = s.pedestal ? -0.12 : 0.02;
       const topY = pivot.position.y + (s.pedestal ? 0.5 : 0) * fit + s.h * 1.45 * fit;
       rimR = s.rim * fit;
       {
@@ -730,15 +609,13 @@ export function Bowl3D({
     el.addEventListener("click", onClickCapture);
 
     let raf = 0;
-    let last = performance.now();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (document.hidden) {
-        last = now;
         return;
       }
-      const REST = 0.012; // a riposo il fianco del feltro sta quasi appoggiato alla parete
-      let d = REST + Math.sin(now / 900) * 0.008;
+      const REST = 0.13;
+      let d = REST;
       if (strikeAt >= 0) {
         const ts = (now - strikeAt) / 1000;
         const IMPACT = 0.06;
@@ -782,11 +659,8 @@ export function Bowl3D({
       mallet.visible = true;
       // colpo laterale: il fianco del feltro si muove in orizzontale verso la parete esterna, poco sotto il labbro
       mallet.position.set(wallOut + 0.066 * MALLET_SCALE + 0.004 + d, -0.12, 0);
-      mallet.rotation.z = -MALLET_ANGLE + d * 1.1; // pendolo: la mano sta sopra, la testa si stacca dalla parete
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      pop = Math.min(1, pop + dt * 3.2);
-      const ease = 1 - Math.pow(1 - pop, 3);
+      mallet.rotation.z = -MALLET_ANGLE + d * 1.5;
+      mallet.position.y += 0.4 * d * d;
       // la campana resta ferma: la vibrazione si vede nell'acqua, sul bordo e nella luce
       if (amp > 0.002) {
         amp = Math.exp(-((now - t0) / 1000) * 1.6);
@@ -796,24 +670,6 @@ export function Bowl3D({
       const energy = Math.max(amp, rubLevel * 0.55);
       material.emissiveIntensity = Math.max(amp * 0.1, rubLevel * 0.08);
       rimGlowMat.opacity = Math.min(0.6, energy * 0.5 * (0.65 + 0.35 * Math.sin((now / 1000) * freq * 2)));
-      // acqua: onde concentriche e un modo a lobi che gira piano
-      {
-        const tw = now / 1000;
-        const amplitude = reduce ? 0 : energy * 0.02;
-        if (amplitude > 0.0004 || waterPos.getY(0) !== 0) {
-          for (let i = 0; i <= WATER_RINGS; i++) {
-            const r = i / WATER_RINGS;
-            const edgeFade = Math.min(1, (1 - r) * 5 + 0.15);
-            for (let j = 0; j < WATER_SEG; j++) {
-              const th = (j / WATER_SEG) * Math.PI * 2;
-              const lobes = 0.65 + 0.35 * Math.cos(3 * th + tw * 0.9);
-              waterPos.setY(i * WATER_SEG + j, amplitude * Math.sin(r * 26 - tw * (9 + freq * 0.35)) * lobes * edgeFade);
-            }
-          }
-          waterPos.needsUpdate = true;
-          waterGeo.computeVertexNormals();
-        }
-      }
       if (!reduce) {
         const tf = now / 1000;
         key.intensity = 2.2 * (1 + 0.035 * Math.sin(tf * 7.3) + 0.022 * Math.sin(tf * 17.9 + 1.3));
@@ -827,10 +683,6 @@ export function Bowl3D({
         }
         dustGeo.attributes.position!.needsUpdate = true;
       }
-      pivot.rotation.set(0.24, 0, 0);
-      const sc = 0.82 + 0.18 * ease;
-      const s0 = baseScale;
-      pivot.scale.setScalar(s0 * sc);
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(loop);
@@ -852,17 +704,11 @@ export function Bowl3D({
       bump.dispose();
       skins.forEach((t) => t.dispose());
       shadow.geometry.dispose();
-      cushionGeo.dispose();
-      cushionMat.dispose();
-      fabric.dispose();
-      waterGeo.dispose();
-      waterMat.dispose();
       rimGlow.geometry.dispose();
       rimGlowMat.dispose();
       dustGeo.dispose();
       dustMat.dispose();
       dotTex.dispose();
-      casterMat.dispose();
       (shadow.material as THREE.Material).dispose();
       handle.geometry.dispose();
       head.geometry.dispose();
