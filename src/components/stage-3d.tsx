@@ -347,7 +347,7 @@ export function Stage3D(props: {
     // acqua limpida e leggera: un velo appena azzurro, più i riflessi sommati sopra (senza passaggi grafici extra)
     const waterMaterial = new THREE.MeshBasicMaterial({ color: "#5fb4c8", transparent: true, opacity: 0.16, depthWrite: false });
     const glintMaterial = new THREE.MeshStandardMaterial({ color: "#000000", metalness: 0, roughness: 0.04, envMapIntensity: 5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    let water = null, waterRest = null, waterRadius = 1, loud = 0;
+    let water = null, waterRest = null, waterRadius = 1, loud = 0, stillWater = true;
     // gocce che saltano dai quattro ventri della vibrazione
     const DROPS = 140;
     const dropPos = new Float32Array(DROPS * 3), dropSpeed = new Float32Array(DROPS * 3);
@@ -420,6 +420,10 @@ export function Stage3D(props: {
       RM = b.r;
       bowlG.add(b.g);
       fillWater(b);
+      // campana nuova: acqua ferma finché non la tocchi, senza l'onda della precedente
+      loud = 0;
+      hitV = 0;
+      stillWater = true;
       size = "";
     }
     // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
@@ -453,6 +457,7 @@ export function Stage3D(props: {
     function ring(level) {
       hitT = now();
       hitV = level;
+      stillWater = false;
     }
 
     rd.setAnimationLoop(() => {
@@ -509,7 +514,8 @@ export function Stage3D(props: {
         water.visible = p.water;
         // segue il suono reale: sale subito al colpo, cala con la risonanza
         // radice: anche la coda debole del suono resta visibile
-        const heard = Math.max(Math.sqrt(bowlLevel()), rubbing ? 0.8 : 0);
+        if (rubbing) stillWater = false;
+        const heard = stillWater ? 0 : Math.max(Math.sqrt(bowlLevel()), rubbing ? 0.8 : 0);
         loud += (heard - loud) * (heard > loud ? 0.5 : 0.08);
         drops.visible = p.water;
         if (p.water) {
