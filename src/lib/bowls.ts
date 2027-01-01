@@ -158,6 +158,7 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let bed: GainNode | null = null;
 let noiseBuffer: AudioBuffer | null = null;
+let rubNoiseBuffer: AudioBuffer | null = null;
 export type AmbientKind = "nessuno" | "acqua" | "ruscello" | "pioggia" | "onde" | "vento" | "uccelli";
 export const AMBIENTS: { id: AmbientKind; label: string }[] = [
   { id: "nessuno", label: "Nessuno" },
@@ -564,7 +565,13 @@ export function startRub(id: BowlId) {
   const out = audio.createGain();
   out.gain.value = 0;
   const pan = audio.createStereoPanner();
-  out.connect(pan);
+  // taglia le frequenze acute taglienti dell'attrito
+  const soften = audio.createBiquadFilter();
+  soften.type = "lowpass";
+  soften.frequency.value = 2200;
+  soften.Q.value = 0.5;
+  out.connect(soften);
+  soften.connect(pan);
   pan.connect(output);
   const partials: GainNode[] = [];
   const oscs: OscillatorNode[] = [];
@@ -584,19 +591,24 @@ export function startRub(id: BowlId) {
     }
   }
   // attrito: rumore stretto attorno alla fondamentale, appena percepibile
-  if (!noiseBuffer) {
-    const length = Math.floor(audio.sampleRate * 0.14);
-    noiseBuffer = audio.createBuffer(1, length, audio.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+  // rumore lungo e morbido (scuro, senza ripetizione percepibile): il buffer corto da 0,14 s ripetuto dava un ronzio ruvido
+  if (!rubNoiseBuffer || rubNoiseBuffer.sampleRate !== audio.sampleRate) {
+    const length = Math.floor(audio.sampleRate * 4);
+    rubNoiseBuffer = audio.createBuffer(1, length, audio.sampleRate);
+    const data = rubNoiseBuffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i += 1) {
+      last = last * 0.96 + (Math.random() * 2 - 1) * 0.04;
+      data[i] = last * 6;
+    }
   }
   const noise = audio.createBufferSource();
-  noise.buffer = noiseBuffer;
+  noise.buffer = rubNoiseBuffer;
   noise.loop = true;
   const band = audio.createBiquadFilter();
   band.type = "bandpass";
   band.frequency.value = bowlFrequency(bowl, pitchScale) * 2;
-  band.Q.value = 8;
+  band.Q.value = 2.5;
   const noiseGain = audio.createGain();
   noiseGain.gain.value = 0;
   noise.connect(band);
@@ -632,9 +644,9 @@ export function updateRub(speed: number, angle: number, pressure = 0.5) {
   const bed = inBath ? 0.4 : 1;
   rub.out.gain.setTargetAtTime(Math.pow(amp, 0.8) * 0.42 * bed, now, amp > 0.05 ? 0.5 : 0.9);
   rub.partials[0]?.gain.setTargetAtTime(1 - 0.25 * screech, now, 0.1);
-  rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.7 * screech + 0.5 * bloom, now, bloom ? 1.2 : 0.2);
-  rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.8 * screech + 0.16 * bloom, now, bloom ? 1.6 : 0.2);
-  rub.noiseGain.gain.setTargetAtTime(amp * 0.012 + screech * 0.06, now, 0.15);
+  rub.partials[1]?.gain.setTargetAtTime(0.06 + 0.45 * amp * bright + 0.25 * screech + 0.5 * bloom, now, bloom ? 1.2 : 0.2);
+  rub.partials[2]?.gain.setTargetAtTime(0.02 + 0.25 * amp * amp * bright + 0.2 * screech + 0.16 * bloom, now, bloom ? 1.6 : 0.2);
+  rub.noiseGain.gain.setTargetAtTime(amp * 0.006 + screech * 0.015, now, 0.3);
   rub.band.frequency.setTargetAtTime(bowlFrequency(BOWL_BY_ID[rub.id], pitchScale) * (2 + 3 * screech), now, 0.2);
   rub.pan.pan.setTargetAtTime(Math.cos(angle) * 0.4, now, 0.15);
 }
