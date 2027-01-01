@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { asset } from "@/lib/asset";
-import { BOWLS, type BowlId } from "@/lib/bowls";
+import { BOWLS, type BowlId, type MalletKind } from "@/lib/bowls";
 
 export type StrikePart = "bordo" | "pancia" | "fondo";
 
@@ -263,6 +263,7 @@ export function Stage3D(props: {
   bowl: BowlId;
   hits: number;
   mallet: boolean;
+  malletKind: MalletKind;
   angleRef: { current: number };
   onStrike: (level: number, part: StrikePart) => void;
   onRubStart: () => void;
@@ -287,6 +288,7 @@ export function Stage3D(props: {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let H = 0.7, RM = 1, cur = "", size = "";
     let az = 0, el = 0.52, zoom = 1, hitT = -9, hitV = 0, seenHits = live.current.hits, ownHit = false;
+    let dressed = "";
     let gap = 0.06, swing = null, rubbing = false, speed = 0, lastMove = 0;
 
     const rings = [0, 1, 2].map(() => {
@@ -307,9 +309,20 @@ export function Stage3D(props: {
       bowlG.add(b.g);
       size = "";
     }
+    // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
+    function dressMallet(kind) {
+      const look = { legno: ["#7a4420", 0.28], feltro: ["#6e1c18", 0.9], morbido: ["#d8cdb8", 1] }[kind];
+      const material = mallet.children[0].material;
+      material.color.set(look[0]);
+      material.roughness = look[1];
+      material.sheen = kind === "legno" ? 0 : 1;
+      material.sheenColor.set(kind === "morbido" ? "#fff6e6" : "#d06050");
+      mallet.children[0].scale.set(kind === "morbido" ? 1.3 : 1, 1, kind === "morbido" ? 1.3 : 1);
+      dressed = kind;
+    }
     function place() {
       const angle = live.current.angleRef.current;
-      const r = RM + 0.088 + gap, t = 0.03 + gap * 0.6;
+      const r = RM + (dressed === "morbido" ? 0.114 : 0.088) + gap, t = 0.03 + gap * 0.6;
       mallet.position.set(Math.cos(angle) * r, H - 0.01, Math.sin(angle) * r);
       mallet.rotation.set(Math.sin(angle) * t, 0, -Math.cos(angle) * t);
     }
@@ -359,6 +372,7 @@ export function Stage3D(props: {
         }
       } else gap += ((rubbing ? 0 : 0.06) - gap) * 0.15;
       mallet.visible = p.mallet;
+      if (dressed !== p.malletKind) dressMallet(p.malletKind);
       place();
       if (rubbing) {
         if (performance.now() - lastMove > 80) speed *= 0.9;

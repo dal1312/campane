@@ -119,6 +119,18 @@ const SOFT_STRIKE: BowlMode[] = [
 ];
 export const STRIKE_SECONDS = 20;
 
+/** Battente: durata dell'attacco, peso dei parziali acuti, rumore del contatto. */
+export type MalletKind = "legno" | "feltro" | "morbido";
+const MALLETS: Record<MalletKind, { attack: number; bright: number; tick: number }> = {
+  legno: { attack: 0.005, bright: 1.9, tick: 0.34 },
+  feltro: { attack: 0.018, bright: 1, tick: 0.18 },
+  morbido: { attack: 0.06, bright: 0.4, tick: 0.05 },
+};
+let malletKind: MalletKind = "feltro";
+export function setMalletKind(kind: MalletKind) {
+  malletKind = kind;
+}
+
 /** Punto toccato: pesi dei tre parziali. */
 const PART_TONE = { bordo: [1, 1, 1.8], pancia: [1, 1, 1], fondo: [0.9, 0.6, 0.25] } as const;
 
@@ -141,7 +153,7 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let bed: GainNode | null = null;
 let noiseBuffer: AudioBuffer | null = null;
-export type AmbientKind = "nessuno" | "acqua" | "ruscello" | "pioggia" | "onde" | "vento";
+export type AmbientKind = "nessuno" | "acqua" | "ruscello" | "pioggia" | "onde" | "vento" | "uccelli";
 export const AMBIENTS: { id: AmbientKind; label: string }[] = [
   { id: "nessuno", label: "Nessuno" },
   { id: "acqua", label: "Acqua" },
@@ -149,6 +161,7 @@ export const AMBIENTS: { id: AmbientKind; label: string }[] = [
   { id: "pioggia", label: "Pioggia" },
   { id: "onde", label: "Onde" },
   { id: "vento", label: "Vento" },
+  { id: "uccelli", label: "Uccelli" },
 ];
 let ambientKind: AmbientKind = "acqua";
 const ambientBuffers: Partial<Record<AmbientKind, AudioBuffer>> = {};
@@ -314,7 +327,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
   const tickGain = audio.createGain();
   const bed = inBath ? 0.32 : 1;
   const strength = Math.min(1, Math.max(0.05, velocity));
-  tickGain.gain.value = 0.18 * strength * bed;
+  tickGain.gain.value = MALLETS[malletKind].tick * strength * bed;
   noise.connect(tick);
   tick.connect(tickGain);
   tickGain.connect(dest);
@@ -333,10 +346,10 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
       osc.detune.value = Math.sin(spot) * 4 * (index + 1);
       const gain = audio.createGain();
       const level =
-        mode.gain * PART_TONE[part][index]! * tone.share * bed * strength * (index === 0 ? 1 : 0.45 + 0.65 * bright);
+        mode.gain * PART_TONE[part][index]! * (index === 0 ? 1 : MALLETS[malletKind].bright) * tone.share * bed * strength * (index === 0 ? 1 : 0.45 + 0.65 * bright);
       const sustained = hold && index === 0;
       gain.gain.setValueAtTime(FLOOR, now);
-      gain.gain.exponentialRampToValueAtTime(level, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(level, now + MALLETS[malletKind].attack);
       gain.gain.exponentialRampToValueAtTime(
         sustained ? Math.max(level * 0.72, FLOOR) : FLOOR,
         now + (sustained ? 3.2 : mode.decay),
@@ -621,7 +634,42 @@ export function damp(id: BowlId) {
   stopVoice(id, 0.35);
 }
 
+export type DroneKind = "nessuno" | "om" | "terra" | "cristallo";
+const DRONES: Record<Exclude<DroneKind, "nessuno">, number[]> = {
+  om: [136.1, 136.6, 272.2],
+  terra: [68.05, 102.07, 102.4],
+  cristallo: [544.4, 816.6, 817.5],
+};
+let drone: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
+
+/** Suono di fondo continuo, con un lento battimento tra le voci. */
+export function setDrone(kind: DroneKind) {
+  if (drone && ctx) {
+    const old = drone;
+    drone = null;
+    old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.5);
+    for (const osc of old.oscs) osc.stop(ctx.currentTime + 3);
+  }
+  if (kind === "nessuno") return;
+  const audio = context();
+  if (!master) return;
+  if (audio.state !== "running") void audio.resume();
+  const gain = audio.createGain();
+  gain.gain.value = 0;
+  gain.gain.setTargetAtTime(kind === "cristallo" ? 0.025 : 0.07, audio.currentTime, 1.5);
+  gain.connect(master);
+  const oscs = DRONES[kind].map((hz) => {
+    const osc = audio.createOscillator();
+    osc.frequency.value = hz;
+    osc.connect(gain);
+    osc.start();
+    return osc;
+  });
+  drone = { oscs, gain };
+}
+
 export function silence() {
+  setDrone("nessuno");
   ambientWanted = false;
   if (ringTail) {
     ringTail.gain.cancelScheduledValues(context().currentTime);
@@ -638,6 +686,7 @@ export function silence() {
 }
 
 export function fadeOut(seconds = 6) {
+  setDrone("nessuno");
   ambientWanted = false;
   stopBath();
   stopWater(seconds);

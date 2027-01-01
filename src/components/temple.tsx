@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Stage3D, useBowlThumbs, useGroupArt, type StrikePart } from "@/components/stage-3d";
 import "@/night.css";
+import { addSession, clearDiary, readDiary, streak, type Session } from "@/lib/diary";
 import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
 import { runProgram } from "@/lib/program-scheduler";
 import {
@@ -9,6 +10,10 @@ import {
   BOWLS,
   fadeOut,
   setMaster,
+  setMalletKind,
+  setDrone,
+  type DroneKind,
+  type MalletKind,
   setPitchScale,
   setSustain,
   AMBIENTS,
@@ -67,6 +72,17 @@ const CARD_BOWLS = CARD_IDS.map((id) =>
 export function Temple() {
   const [tab, setTab] = useState<"campane" | "percorsi" | "brani" | "impostazioni">("campane");
   const thumbs = useBowlThumbs();
+  const [droneKind, setDroneKind] = useState<DroneKind>("nessuno");
+  const [sleep, setSleep] = useState(false);
+  const [dimmed, setDimmed] = useState(false);
+  const [diary, setDiary] = useState<Session[]>([]);
+  useEffect(() => {
+    if (tab === "impostazioni") setDiary(readDiary());
+  }, [tab]);
+  const [mallet, setMallet] = useState<MalletKind>("feltro");
+  useEffect(() => {
+    setMalletKind(mallet);
+  }, [mallet]);
   const [hitsToday, setHitsToday] = useState(0);
   const [view, setView] = useState<"campana" | "pad">("pad");
   const [pitch, setPitch] = useState<"profondo" | "grave" | "telefono" | "432">("grave");
@@ -81,6 +97,16 @@ export function Temple() {
   const [hits, setHits] = useState(0);
   const strikeAngle = useRef(0.5);
   const spotQueue = useRef<number[]>([]);
+  function chooseDrone(kind: DroneKind) {
+    setDroneKind(kind);
+    void unlock();
+    try {
+      setDrone(kind);
+    } catch {
+      /* Uscita audio non disponibile. */
+    }
+    if (kind !== "nessuno") startTimer();
+  }
   function chooseAmbient(kind: AmbientKind) {
     setAmbientState(kind);
     void unlock();
@@ -128,8 +154,10 @@ export function Temple() {
         bowls?: unknown;
         view?: unknown;
         tono?: unknown;
+        battente?: unknown;
       };
       if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "telefono" || prefs.tono === "432") setPitch(prefs.tono);
+      if (prefs.battente === "legno" || prefs.battente === "feltro" || prefs.battente === "morbido") setMallet(prefs.battente);
       if (prefs.view === "campana" || prefs.view === "pad") setView(prefs.view);
       if (typeof prefs.volume === "number" && Number.isFinite(prefs.volume))
         setVolume(Math.max(0, Math.min(100, prefs.volume)));
@@ -160,12 +188,12 @@ export function Temple() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, tono: pitch }),
+        JSON.stringify({ volume, duration, waterLevel, ambient, density, interval, path, bowls: usedBowls, view, tono: pitch, battente: mallet }),
       );
     } catch {
       /* Preferenze facoltative: l'audio continua anche se lo storage non è scrivibile. */
     }
-  }, [volume, duration, waterLevel, ambient, density, interval, path, usedBowls, view, pitch]);
+  }, [volume, duration, waterLevel, ambient, density, interval, path, usedBowls, view, pitch, mallet]);
   useEffect(() => {
     setMaster(volume / 100);
   }, [volume]);
@@ -328,7 +356,16 @@ export function Temple() {
       finish,
     });
   }
+  function logSession() {
+    setDimmed(false);
+    if (startedAt === null) return;
+    const title = programStarted ? ([...PATHS, ...SONGS].find((item) => item.id === path)?.title ?? "Ascolto") : "Campane";
+    addSession((pausedAt ?? Date.now()) - startedAt, title);
+    setDiary(readDiary());
+  }
   function hush() {
+    logSession();
+    setDroneKind("nessuno");
     clearSchedule();
     silence();
     setHeld([]);
@@ -341,6 +378,8 @@ export function Temple() {
     setDone(false);
   }
   function finish() {
+    logSession();
+    setDroneKind("nessuno");
     clearSchedule();
     fadeOut(8);
     setHeld([]);
@@ -354,7 +393,9 @@ export function Temple() {
   const endless = duration === "continuo";
   const selectedMinutes = DURATIONS.find((item) => item.id === duration)?.minutes ?? 0;
   function startPath(id: PathId) {
+    const keptDrone = droneKind;
     hush();
+    chooseDrone(keptDrone);
     setPath(id);
     void unlock();
     setDone(false);
@@ -408,6 +449,23 @@ export function Temple() {
   const sessionRunning = startedAt !== null;
   const sessionPaused = pausedAt !== null;
   useWakeLock(sessionRunning && !sessionPaused);
+  // modalità sonno: dopo 20 secondi senza tocchi lo schermo si scurisce
+  useEffect(() => {
+    if (!sleep || !sessionRunning || dimmed) return;
+    let timer = 0;
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setDimmed(true), 20_000);
+    };
+    arm();
+    window.addEventListener("pointerdown", arm);
+    window.addEventListener("keydown", arm);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, [sleep, sessionRunning, dimmed]);
   useMediaSession({ active: sessionRunning, paused: sessionPaused, onToggle: togglePause });
 
   useEffect(() => {
@@ -544,6 +602,7 @@ export function Temple() {
                 bowl={selected}
                 hits={hits}
                 mallet={view === "pad"}
+                malletKind={mallet}
                 angleRef={strikeAngle}
                 onStrike={(level, part) => play(selected, level, part)}
                 onRubStart={() => {
@@ -649,6 +708,36 @@ export function Temple() {
             )}
             {chips("Ambiente", ambient, AMBIENTS, (id) => chooseAmbient(id as AmbientKind))}
             {chips(
+              "Suono di fondo",
+              droneKind,
+              [
+                { id: "nessuno", label: "Nessuno" },
+                { id: "om", label: "Om" },
+                { id: "terra", label: "Terra" },
+                { id: "cristallo", label: "Cristallo" },
+              ],
+              (id) => chooseDrone(id as DroneKind),
+            )}
+            {chips(
+              "Schermo",
+              sleep ? "sonno" : "normale",
+              [
+                { id: "normale", label: "Normale" },
+                { id: "sonno", label: "Sonno" },
+              ],
+              (id) => setSleep(id === "sonno"),
+            )}
+            {chips(
+              "Battente",
+              mallet,
+              [
+                { id: "legno", label: "Legno" },
+                { id: "feltro", label: "Feltro" },
+                { id: "morbido", label: "Morbido" },
+              ],
+              (id) => setMallet(id as MalletKind),
+            )}
+            {chips(
               "Vista",
               view,
               [
@@ -660,6 +749,33 @@ export function Temple() {
             <section>
               <h2>Volume {volume}%</h2>
               <input type="range" min="0" max="100" value={volume} aria-label="Volume generale" onChange={(e) => setVolume(Number(e.target.value))} />
+            </section>
+            <section>
+              <h2>Diario</h2>
+              <p>
+                {diary.length
+                  ? `Sessioni: ${diary.length} · Minuti: ${diary.reduce((sum, item) => sum + item.minutes, 0)} · Giorni di fila: ${streak(diary)}`
+                  : "Le sessioni di almeno un minuto compaiono qui. Restano solo su questo dispositivo."}
+              </p>
+              {diary.slice(-5).reverse().map((item, index) => (
+                <p key={index}>
+                  {new Date(`${item.day}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" })} · {item.title} · {item.minutes} min
+                </p>
+              ))}
+              {diary.length > 0 && (
+                <div className="n-chips">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!window.confirm("Cancellare il diario?")) return;
+                      clearDiary();
+                      setDiary([]);
+                    }}
+                  >
+                    Cancella diario
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -673,6 +789,12 @@ export function Temple() {
           <button type="button" aria-label={pausedAt ? "Riprendi" : "Pausa"} onClick={togglePause}>{pausedAt ? "▶" : "❚❚"}</button>
           <button type="button" aria-label="Ferma" onClick={hush}>■</button>
         </div>
+      )}
+      {dimmed && sessionRunning && (
+        <button type="button" className="n-dim" onClick={() => setDimmed(false)}>
+          {time ?? "In ascolto"}
+          <small>Tocca per riaccendere</small>
+        </button>
       )}
       <nav className="n-tabs" aria-label="Sezioni">
         {(["campane", "percorsi", "brani", "impostazioni"] as const).map((id) => (
