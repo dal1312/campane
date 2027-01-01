@@ -707,90 +707,100 @@ export function Temple() {
         {tab === "impostazioni" && (
           <div className="n-box">
             <h1>Impostazioni</h1>
-            {chips("Durata", duration, DURATIONS, (id) => setDurationAndDeadline(id as DurationId))}
-            {chips(
-              "Tono",
-              pitch,
-              [
-                { id: "profondo", label: "Profondo" },
-                { id: "grave", label: "Grave" },
-                { id: "telefono", label: "Telefono" },
-                { id: "432", label: "432 Hz" },
-                { id: "note", label: "Sette note" },
-              ],
-              (id) => setPitch(id as "profondo" | "grave" | "telefono" | "432" | "note"),
-            )}
-            {chips("Ambiente", ambient, AMBIENTS, (id) => chooseAmbient(id as AmbientKind))}
-            {chips(
-              "Suono di fondo",
-              droneKind,
-              [
-                { id: "nessuno", label: "Nessuno" },
-                { id: "om", label: "Om" },
-                { id: "terra", label: "Terra" },
-                { id: "cristallo", label: "Cristallo" },
-              ],
-              (id) => chooseDrone(id as DroneKind),
-            )}
-            {chips(
-              "Schermo",
-              sleep ? "sonno" : "normale",
-              [
-                { id: "normale", label: "Normale" },
-                { id: "sonno", label: "Sonno" },
-              ],
-              (id) => setSleep(id === "sonno"),
-            )}
-            {chips(
-              "Battente",
-              mallet,
-              [
-                { id: "legno", label: "Legno" },
-                { id: "feltro", label: "Feltro" },
-                { id: "morbido", label: "Morbido" },
-              ],
-              (id) => setMallet(id as MalletKind),
-            )}
-            {chips(
-              "Vista",
-              view,
-              [
-                { id: "pad", label: "Con battente" },
-                { id: "campana", label: "Solo campana" },
-              ],
-              (id) => setView(id as "campana" | "pad"),
-            )}
-            <section>
-              <h2>Volume {volume}%</h2>
-              <input type="range" min="0" max="100" value={volume} aria-label="Volume generale" onChange={(e) => setVolume(Number(e.target.value))} />
-            </section>
-            <section>
-              <h2>Diario</h2>
-              <p>
-                {diary.length
-                  ? `Sessioni: ${diary.length} · Minuti: ${diary.reduce((sum, item) => sum + item.minutes, 0)} · Giorni di fila: ${streak(diary)}`
-                  : "Le sessioni di almeno un minuto compaiono qui. Restano solo su questo dispositivo."}
-              </p>
-              {diary.slice(-5).reverse().map((item, index) => (
-                <p key={index}>
-                  {new Date(`${item.day}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" })} · {item.title} · {item.minutes} min
-                </p>
-              ))}
-              {diary.length > 0 && (
-                <div className="n-chips">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!window.confirm("Cancellare il diario?")) return;
-                      clearDiary();
-                      setDiary([]);
-                    }}
-                  >
-                    Cancella diario
-                  </button>
-                </div>
+            <details className="n-grp" open>
+              <summary>Suono</summary>
+              <div className="n-vol">
+                <h2>Volume {volume}%</h2>
+                <input type="range" min="0" max="100" value={volume} aria-label="Volume generale" onChange={(e) => setVolume(Number(e.target.value))} />
+              </div>
+              {chips(
+                "Tono",
+                pitch,
+                [
+                  { id: "profondo", label: "Profondo" },
+                  { id: "grave", label: "Grave" },
+                  { id: "telefono", label: "Telefono" },
+                  { id: "432", label: "432 Hz" },
+                  { id: "note", label: "Sette note" },
+                ],
+                (id) => setPitch(id as "profondo" | "grave" | "telefono" | "432" | "note"),
               )}
-            </section>
+              {chips(
+                "Battente",
+                mallet,
+                [
+                  { id: "legno", label: "Legno" },
+                  { id: "feltro", label: "Feltro" },
+                  { id: "morbido", label: "Morbido" },
+                ],
+                (id) => setMallet(id as MalletKind),
+              )}
+            </details>
+            <details className="n-grp" open>
+              <summary>Atmosfera</summary>
+              {chips("Ambiente", ambient, AMBIENTS, (id) => chooseAmbient(id as AmbientKind))}
+              {chips(
+                "Suono di fondo",
+                droneKind,
+                [
+                  { id: "nessuno", label: "Nessuno" },
+                  { id: "om", label: "Om" },
+                  { id: "terra", label: "Terra" },
+                  { id: "cristallo", label: "Cristallo" },
+                ],
+                (id) => chooseDrone(id as DroneKind),
+              )}
+            </details>
+            <details className="n-grp">
+              <summary>Sessione e vista</summary>
+              {chips("Durata", duration, DURATIONS, (id) => setDurationAndDeadline(id as DurationId))}
+              {chips(
+                "Schermo",
+                sleep ? "sonno" : "normale",
+                [
+                  { id: "normale", label: "Normale" },
+                  { id: "sonno", label: "Sonno" },
+                ],
+                (id) => setSleep(id === "sonno"),
+              )}
+              {chips(
+                "Vista",
+                view,
+                [
+                  { id: "pad", label: "Con battente" },
+                  { id: "campana", label: "Solo campana" },
+                ],
+                (id) => setView(id as "campana" | "pad"),
+              )}
+            </details>
+            <details className="n-grp">
+              <summary>Diario</summary>
+                <p>
+                  {diary.length
+                    ? `Sessioni: ${diary.length} · Minuti: ${diary.reduce((sum, item) => sum + item.minutes, 0)} · Giorni di fila: ${streak(diary)}`
+                    : "Le sessioni di almeno un minuto compaiono qui. Restano solo su questo dispositivo."}
+                </p>
+                {diary.slice(-5).reverse().map((item, index) => (
+                  <p key={index}>
+                    {new Date(`${item.day}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" })} · {item.title} · {item.minutes} min
+                  </p>
+                ))}
+                {diary.length > 0 && (
+                  <div className="n-chips">
+                    <button
+                      type="button"
+                      className="n-danger"
+                      onClick={() => {
+                        if (!window.confirm("Cancellare il diario?")) return;
+                        clearDiary();
+                        setDiary([]);
+                      }}
+                    >
+                      Cancella diario
+                    </button>
+                  </div>
+                )}
+            </details>
           </div>
         )}
       </div>
