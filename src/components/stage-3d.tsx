@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { asset } from "@/lib/asset";
-import { BOWLS, type BowlId, type MalletKind } from "@/lib/bowls";
+import { BOWLS, bowlLevel, type BowlId, type MalletKind } from "@/lib/bowls";
 
 export type StrikePart = "bordo" | "pancia" | "fondo";
 
@@ -63,6 +63,31 @@ function patina(id, base, dark, light) {
   return t;
 }
 
+/** Finiture dell'interno, viste dall'alto: martellata, tornita, vissuta. */
+const interiors = new Map<string, { map: THREE.Texture; bump: THREE.Texture; bs: number; rough: number }>();
+function interior(kind) {
+  let found = interiors.get(kind);
+  if (found) return found;
+  const N=1024,C=N/2;let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  function canvas(fill){const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle=fill;g.fillRect(0,0,N,N);return[c,g]}
+  function blot(g,x,y,r,a,b){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,a);q.addColorStop(1,b);g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}
+  // le texture sono viste dall'alto: il centro dell'immagine è il fondo della campana
+  function hammered(){const[c,g]=canvas('#b98a50'),[h,b]=canvas('#808080');for(let y=0;y<N;y+=46)for(let x=0;x<N;x+=46){const px=x+(y/46%2)*23+(R()-.5)*38,py=y+(R()-.5)*38,r=20+R()*24;blot(b,px,py,r,'rgba(0,0,0,.85)','rgba(128,128,128,0)');blot(g,px-7,py-7,r,'rgba(255,225,170,.35)','rgba(255,225,170,0)');blot(g,px+8,py+8,r,'rgba(60,35,10,.35)','rgba(60,35,10,0)')}return{map:c,bump:h,bs:7,rough:.3}}
+  function turned(){const[c,g]=canvas('#b58a52'),[h,b]=canvas('#808080');for(let r=6;r<C*1.4;r+=5+R()*7){g.lineWidth=1+R()*3;g.strokeStyle=R()>.5?'rgba(255,230,180,.28)':'rgba(70,40,10,.3)';g.beginPath();g.arc(C,C,r,0,7);g.stroke();b.lineWidth=2;b.strokeStyle=R()>.5?'#999':'#666';b.beginPath();b.arc(C,C,r,0,7);b.stroke()}for(let i=0;i<60;i++)blot(g,R()*N,R()*N,40+R()*90,'rgba(60,40,15,.22)','rgba(60,40,15,0)');return{map:c,bump:h,bs:2,rough:.24}}
+  function aged(){const[c,g]=canvas('#9c7640'),[h,b]=canvas('#808080');for(let i=0;i<130;i++)blot(g,R()*N,R()*N,40+R()*130,'rgba(45,30,12,.5)','rgba(45,30,12,0)');for(let i=0;i<60;i++)blot(g,R()*N,R()*N,30+R()*110,'rgba(240,210,140,.35)','rgba(240,210,140,0)');for(let i=0;i<40;i++)blot(g,R()*N,R()*N,20+R()*50,'rgba(70,110,80,.28)','rgba(70,110,80,0)');for(let i=0;i<2600;i++){g.fillStyle='rgba(30,18,6,.6)';g.beginPath();g.arc(R()*N,R()*N,R()*3,0,7);g.fill()}for(let i=0;i<500;i++){const x=R()*N,y=R()*N,a=R()*7,l=8+R()*40;g.strokeStyle='rgba(255,232,185,.3)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();blot(b,x,y,16,'rgba(40,40,40,.5)','rgba(128,128,128,0)')}return{map:c,bump:h,bs:3,rough:.42}}
+  
+  const s = { martellato: hammered, tornito: turned, vissuto: aged }[kind]();
+  const texture = (source, colour) => {
+    const t = new THREE.CanvasTexture(source);
+    t.anisotropy = 8;
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  found = { map: texture(s.map, true), bump: texture(s.bump, false), bs: s.bs, rough: s.rough };
+  interiors.set(kind, found);
+  return found;
+}
+
 /** Scena comune: campana, luci, riflessi. Usata per lo strumento e per le miniature. */
 function createScene(canvas) {
 const rd = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -83,7 +108,7 @@ const SH=[
  {h:.88,s:1,base:.14,col:'#c9a67c',o:[[.42,.02],[.68,.08],[.9,.26],[1,.52],[.99,.72],[.965,.88]]},
  {h:.82,s:1.04,base:.13,col:'#f0dcbc',o:[[.44,.02],[.7,.09],[.9,.27],[.985,.52],[1,.74],[1,.88]]},
  {h:.92,s:.96,base:.13,col:'#ffd9a4',o:[[.4,.02],[.64,.07],[.86,.26],[.965,.52],[.995,.74],[1,.9]]},
- {h:.98,s:.95,base:.14,col:'#efd3b0',o:[[.6,.02],[.82,.06],[.96,.22],[1.01,.46],[1.01,.72],[.99,.9]]},
+ {h:1.08,s:.95,base:.1,col:'#e6cfa8',o:[[.38,.015],[.64,.07],[.87,.23],[.99,.46],[1.015,.68],[.975,.86]]},
  {h:.6,s:1.12,base:.1,col:'#e6cfa8',o:[[.45,.015],[.68,.065],[.85,.18],[.95,.33],[.99,.46],[1,.55]]},
  {h:.74,s:1.03,base:.11,col:'#f2e3b4',o:[[.36,.015],[.52,.06],[.7,.2],[.85,.38],[.94,.55],[1,.69]]},
 {h:1.36,s:.86,base:.5,col:'#e8cd8a',o:[[.6,.015],[.59,.08],[.52,.3],[.51,.37],[.74,.46],[.96,.62],[1.06,.84],[1.07,1.02],[1.03,1.2],[1,1.3]]}];
@@ -100,7 +125,7 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
   { tint: "#eaddcc", r: 0.46, bm: 5, env: 0.75, lip: "#d6a566", inner: "#6e4c2a", skin: "ultabati" },
   { tint: "#fff1dc", r: 0.3, bm: 9, env: 1.15, lip: "#d9bd94", inner: "#8d7455", skin: "jambati" },
   { tint: "#ffe6cc", r: 0.13, bm: 0.3, env: 1.25, lip: "#ffc078", inner: "#b56a30", skin: "lingam" },
-  { tint: "#fbe6da", r: 0.28, bm: 1.5, env: 1.0, lip: "#dca272", inner: "#8f5c3a", skin: "thadobati" },
+  { tint: "#ffffff", r: 0.46, bm: 0.8, env: 0.95, lip: "#b9a264", inner: "#ffffff", aged: ["#a58c50", "#4a3b18", "#c9b477"], thin: true, lines: [0.86, 0.765, 0.735], ring: true },
   { tint: "#ffffff", r: 0.4, bm: 1.6, env: 1.0, lip: "#c4ac84", inner: "#ffffff", aged: ["#b39873", "#4a3a28", "#e6d2ac"], lines: [0.84, 0.8, 0.76], thin: true },
   { tint: "#ffffff", r: 0.3, bm: 0.9, env: 1.1, lip: "#cdbb7a", inner: "#ffffff", aged: ["#b7a262", "#55471f", "#e8d996"], lines: [0.8], thin: true },
   { tint: "#ffffff", r: 0.3, bm: 0.5, env: 1.15, lip: "#c9b064", inner: "#b9a05c", aged: ["#bfa355", "#5a4618", "#ecd78e"], lines: [0.93, 0.905, 0.88], thin: true },
@@ -113,18 +138,29 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
  const lm = m(F.lip, Math.max(0.12, F.r - 0.2));
  const rimShape = F.thin ? lip.map((p) => V(top - (top - p.x) * 0.9, h + (p.y - h) * 0.55)) : lip;
  g.add(new THREE.Mesh(new THREE.LatheGeometry(rimShape, 128), lm));
- const insideGeo = new THREE.LatheGeometry(inner, 128);
- if (worn) {
-  // proiezione dall'alto: sul fondo la patina non si stringe a raggiera
-  const pos = insideGeo.attributes.position, uv = insideGeo.attributes.uv;
-  for (let v = 0; v < pos.count; v++) {
-   const x = pos.getX(v), z = pos.getZ(v), r = Math.hypot(x, z) || 1;
-   // la parete viene "srotolata" verso l'esterno, così la patina non cola in verticale
-   const k = ((r + Math.max(0, pos.getY(v) - base) * 1.1) / r) * 0.32;
-   uv.setXY(v, x * k + 0.5, z * k + 0.5);
-  }
+ const insideGeo = new THREE.LatheGeometry(inner, 192);
+ const pos = insideGeo.attributes.position, uv = insideGeo.attributes.uv;
+ for (let v = 0; v < pos.count; v++) {
+  const x = pos.getX(v), z = pos.getZ(v), r = Math.hypot(x, z) || 1;
+  // proiezione dall'alto, con la parete "srotolata": niente raggiera sul fondo
+  const k = ((r + Math.max(0, pos.getY(v) - base) * 0.8) / r) * 0.34;
+  uv.setXY(v, x * k + 0.5, z * k + 0.5);
  }
- g.add(new THREE.Mesh(insideGeo, m(F.inner, F.r + 0.06, worn)));
+ const [kind, tone] = [
+  ["martellato", "#a8947c"], ["martellato", "#fff4e0"], ["tornito", "#ffcfa8"], ["vissuto", "#d2c494"],
+  ["vissuto", "#e4dccb"], ["vissuto", "#f2f0c4"], ["vissuto", "#fff0c4"],
+ ][i];
+ const look = interior(kind);
+ const inside = new THREE.Mesh(insideGeo, new THREE.MeshPhysicalMaterial({ color: tone, map: look.map, bumpMap: look.bump, bumpScale: look.bs, metalness: 0.95, roughness: look.rough, envMapIntensity: F.env, side: THREE.DoubleSide }));
+ inside.userData = { rest: pos.array.slice(), edge: top - 0.075 };
+ g.add(inside);
+ if (F.ring) {
+  // cerchietto inciso al centro del fondo
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.004, 6, 90), new THREE.MeshStandardMaterial({ color: "#5c4a22", metalness: 0.9, roughness: 0.5 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = base + 0.012;
+  g.add(ring);
+ }
  const band = (y, t) => {
   const r = out.reduce((a, p) => (Math.abs(p.y - y) < Math.abs(a.y - y) ? p : a)).x;
   const q = new THREE.Mesh(new THREE.TorusGeometry(r + 0.002, t, 8, 160), lm);
@@ -132,6 +168,17 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
   q.position.y = y;
   g.add(q);
  };
+ if (F.dots) {
+  // riga punteggiata incisa sotto il bordo, come sulle campane antiche
+  const dot = new THREE.SphereGeometry(0.006, 6, 4), silver = m("#e8e4d4", 0.3);
+  const r = out.reduce((a, p) => (Math.abs(p.y - h * 0.74) < Math.abs(a.y - h * 0.74) ? p : a)).x;
+  const marks = new THREE.InstancedMesh(dot, silver, 190), at = new THREE.Matrix4();
+  for (let n = 0; n < 190; n++) {
+   const a = (n / 190) * Math.PI * 2;
+   marks.setMatrixAt(n, at.makeTranslation(Math.cos(a) * r, h * 0.74, Math.sin(a) * r));
+  }
+  g.add(marks);
+ }
  if (F.lines) {
   const groove = m("#3b2f17", 0.45);
   for (const y of F.lines) {
@@ -264,6 +311,9 @@ export function Stage3D(props: {
   hits: number;
   mallet: boolean;
   malletKind: MalletKind;
+  water: boolean;
+  /** Cresce a ogni richiesta di colpo dall'esterno (icona della campana). */
+  request: number;
   angleRef: { current: number };
   onStrike: (level: number, part: StrikePart) => void;
   onRubStart: () => void;
@@ -288,25 +338,83 @@ export function Stage3D(props: {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let H = 0.7, RM = 1, cur = "", size = "";
     let az = 0, el = 0.52, zoom = 1, hitT = -9, hitV = 0, seenHits = live.current.hits, ownHit = false;
-    let dressed = "";
+    let dressed = "", lastFrame = 0;
+    let seenRequest = live.current.request;
+    const built = new Map();
+    // acqua limpida, solo su richiesta: disco largo quanto l'interno alla quota del pelo libero
+    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#1d4a63", metalness: 0.1, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, transparent: true, opacity: 0.55, depthWrite: false });
+    let water = null, waterRest = null, waterRadius = 1, loud = 0;
+    // gocce che saltano dai quattro ventri della vibrazione
+    const DROPS = 140;
+    const dropPos = new Float32Array(DROPS * 3), dropSpeed = new Float32Array(DROPS * 3);
+    const dropGeo = new THREE.BufferGeometry();
+    dropGeo.setAttribute("position", new THREE.BufferAttribute(dropPos, 3));
+    const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: "#cfeeff", size: 0.022, transparent: true, opacity: 0.85, depthWrite: false }));
+    drops.frustumCulled = false;
+    sc.add(drops);
+    dropPos.fill(-50);
+    function splash(strength, dt) {
+      const surface = water.position.y, radius = waterRadius * water.scale.x;
+      let spawn = strength > 0.3 ? Math.round((strength - 0.3) * 9) : 0;
+      for (let n = 0; n < DROPS; n++) {
+        const o = n * 3;
+        if (dropPos[o + 1] > surface - 0.001) {
+          dropSpeed[o + 1] -= 3.2 * dt;
+          for (let a = 0; a < 3; a++) dropPos[o + a] += dropSpeed[o + a] * dt;
+        } else if (spawn > 0) {
+          spawn -= 1;
+          const angle = Math.floor(Math.random() * 4) * (Math.PI / 2) + (Math.random() - 0.5) * 0.5;
+          const r = radius * (0.78 + Math.random() * 0.16);
+          dropPos.set([Math.cos(angle) * r, surface, Math.sin(angle) * r], o);
+          dropSpeed.set([-Math.cos(angle) * 0.18 * Math.random(), (0.35 + Math.random() * 0.55) * strength, -Math.sin(angle) * 0.18 * Math.random()], o);
+        } else dropPos[o + 1] = -50;
+      }
+      dropGeo.attributes.position.needsUpdate = true;
+    }
+    function fillWater(group) {
+      water?.geometry.dispose();
+      water = null;
+      const inside = group.g.children.find((o) => o.userData.rest);
+      if (!inside) return;
+      const rest = inside.userData.rest;
+      let low = Infinity, high = -Infinity;
+      for (let v = 1; v < rest.length; v += 3) {
+        low = Math.min(low, rest[v]);
+        high = Math.max(high, rest[v]);
+      }
+      const level = low + (high - low) * 0.6;
+      // raggio della parete interna alla quota dell'acqua
+      let radius = 0, gap = Infinity;
+      for (let v = 0; v < rest.length; v += 3) {
+        const d = Math.abs(rest[v + 1] - level);
+        if (d < gap) {
+          gap = d;
+          radius = Math.hypot(rest[v], rest[v + 2]);
+        }
+      }
+      waterRadius = radius;
+      const disc = new THREE.RingGeometry(0.001, radius * 0.995, 128, 40);
+      waterRest = disc.attributes.position.array.slice();
+      water = new THREE.Mesh(disc, waterMaterial);
+      water.rotation.x = -Math.PI / 2;
+      water.position.y = level * group.g.scale.y;
+      water.scale.set(group.g.scale.x, group.g.scale.x, 1);
+      bowlG.add(water);
+    }
     let gap = 0.06, swing = null, rubbing = false, speed = 0, lastMove = 0;
 
-    const rings = [0, 1, 2].map(() => {
-      const r = new THREE.Mesh(new THREE.RingGeometry(1, 1.012, 160), new THREE.MeshBasicMaterial({ color: "#ffd596", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-      r.rotation.x = -Math.PI / 2;
-      sc.add(r);
-      return r;
-    });
 
     function setBowl(id) {
       cur = id;
       const i = BOWLS.findIndex((b) => b.id === id);
-      bowlG.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+      // ogni campana si costruisce una volta sola: il cambio non blocca più lo schermo
       bowlG.clear();
-      const b = build(i);
+      let b = built.get(id);
+      if (!b) built.set(id, (b = build(i)));
       H = b.h;
       RM = b.r;
       bowlG.add(b.g);
+      fillWater(b);
       size = "";
     }
     // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
@@ -347,6 +455,16 @@ export function Stage3D(props: {
       if (!w || !h) return;
       if (cur !== p.bowl) setBowl(p.bowl);
       if (size !== `${w}x${h}`) fit();
+      if (p.request !== seenRequest) {
+        seenRequest = p.request;
+        // rincorsa completa: il suono parte quando il battente tocca il bordo
+        if (p.mallet) swing = { t, done: false, level: 0.8, part: "pancia" };
+        else {
+          ownHit = true;
+          ring(0.8);
+          p.onStrike(0.8, "pancia");
+        }
+      }
       if (p.hits !== seenHits) {
         seenHits = p.hits;
         // colpi da tastiera, miniature o percorsi: il suono è già partito, il battente tocca subito
@@ -379,19 +497,44 @@ export function Stage3D(props: {
         p.onRub(speed, p.angleRef.current, 0.5);
       }
       const k = t - hitT, energy = Math.exp(-k * 0.9) * hitV;
-            bowlG.traverse((o) => {
-        if (o.isMesh) {
-          o.material.emissive.set("#ff9a3c");
-          o.material.emissiveIntensity = energy * 0.09 + (rubbing ? 0.04 : 0);
+            // onde che corrono dal bordo verso il fondo, finché la campana vibra
+      const shake = calm ? 0 : Math.min(1, energy + (rubbing ? 0.6 : 0));
+      if (water) {
+        water.visible = p.water;
+        // segue il suono reale: sale subito al colpo, cala con la risonanza
+        const heard = Math.max(bowlLevel(), rubbing ? 0.7 : 0);
+        loud += (heard - loud) * (heard > loud ? 0.5 : 0.08);
+        drops.visible = p.water && !calm;
+        if (p.water && !calm) {
+          const position = water.geometry.attributes.position;
+          for (let v = 0; v < position.count; v++) {
+            const x = waterRest[v * 3], y = waterRest[v * 3 + 1];
+            const r = Math.hypot(x, y) / waterRadius, angle = Math.atan2(y, x);
+            const edge = Math.min(1, (1 - r) * 8);
+            const lobes = Math.cos(angle * 4) * r ** 3 * Math.sin(t * 23);
+            const ripples = Math.sin(r * 34 - t * 17) * (1 - r * 0.5);
+            const fine = Math.sin(r * 55 + angle * 8) * Math.sin(t * 31) * r * r;
+            position.array[v * 3 + 2] = 0.002 * Math.sin(r * 12 - t * 2) + loud * edge * (0.035 * lobes + 0.016 * ripples + 0.01 * fine);
+          }
+          position.needsUpdate = true;
+          water.geometry.computeVertexNormals();
+          splash(loud, Math.min(0.05, t - lastFrame));
         }
-      });
-      rings.forEach((r, i) => {
-        const q = (k - i * 0.3) / 2.4;
-        r.visible = !calm && q > 0 && q < 1;
-        if (r.visible) {
-          r.position.y = H + 0.07;
-          r.scale.setScalar(RM * (1 + q * 0.75));
-          r.material.opacity = (1 - q) ** 2 * 0.55 * hitV;
+      } else drops.visible = false;
+      lastFrame = t;
+
+      bowlG.traverse((o) => {
+        const rest = o.userData.rest;
+        if (rest && (shake > 0.01 || o.userData.moved)) {
+          const position = o.geometry.attributes.position, edge = o.userData.edge;
+          for (let v = 0; v < position.count; v++) {
+            const x = rest[v * 3], z = rest[v * 3 + 2], r = Math.hypot(x, z), a = Math.atan2(z, x);
+            const wave = Math.sin(r * 30 + t * 16) * (0.35 + 0.65 * Math.abs(Math.cos(a * 2))) * Math.max(0, Math.min(1, (edge - r) * 6));
+            position.array[v * 3 + 1] = rest[v * 3 + 1] + (shake > 0.01 ? shake * 0.018 * wave : 0);
+          }
+          position.needsUpdate = true;
+          o.geometry.computeVertexNormals();
+          o.userData.moved = shake > 0.01;
         }
       });
       rd.render(sc, cam);
@@ -410,7 +553,7 @@ export function Stage3D(props: {
     };
     const pick = (e) => {
       aim(e);
-      const hit = ray.intersectObject(bowlG, true)[0];
+      const hit = ray.intersectObject(bowlG, true).find((x) => x.object !== water);
       if (!hit) return null;
       return hit.point.y > H * 0.86 ? "bordo" : hit.point.y < H * 0.3 ? "fondo" : "pancia";
     };
@@ -521,7 +664,12 @@ export function Stage3D(props: {
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
       cv.removeEventListener("wheel", wheel);
-      rd.setAnimationLoop(null);
+rd.setAnimationLoop(null);
+      water?.geometry.dispose();
+      waterMaterial.dispose();
+      dropGeo.dispose();
+      drops.material.dispose();
+      built.forEach((b) => b.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }));
       rd.dispose();
     };
   }, []);

@@ -4,8 +4,12 @@ export const FUNDAMENTAL_HZ = 432;
 /** Moltiplicatore di tonalita: 1 = 432 Hz originale, 0.5 = un'ottava piu grave (tutte le consonanze restano uguali). */
 let pitchScale = 1;
 export function setPitchScale(scale: number) {
-  pitchScale = Math.min(1, Math.max(0.25, scale));
+  // 0 = tono "Sette note"
+  pitchScale = scale === 0 ? 0 : Math.min(1, Math.max(0.25, scale));
 }
+
+/** Set di sette campane (Do#-Si), dal grave all'acuto nello stesso ordine delle nostre. */
+const SEVEN_NOTES = { ultabati: 275, jambati: 307, lingam: 335, naga: 365, thadobati: 385, manipuri: 410, mani: 495 } as const;
 
 type BowlMode = { ratio: number; gain: number; decay: number; beatHz?: number };
 
@@ -108,6 +112,7 @@ export const BOWLS = [
 export type BowlId = (typeof BOWLS)[number]["id"];
 
 export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
+  if (scale === 0) return SEVEN_NOTES[bowl.id];
   return bowl.id === "naga" && scale === 0.5 ? 305 : bowl.hz * scale;
 }
 
@@ -168,6 +173,18 @@ const ambientBuffers: Partial<Record<AmbientKind, AudioBuffer>> = {};
 const ambientLoading = new Set<AmbientKind>();
 let ambientWanted = false;
 const voices = new Map<BowlId, Voice>();
+
+let meter: AnalyserNode | null = null;
+let meterData: Float32Array<ArrayBuffer> | null = null;
+
+/** Intensità (0-1) del suono delle campane in questo istante: muove l'acqua. */
+export function bowlLevel() {
+  if (!meter || !meterData) return 0;
+  meter.getFloatTimeDomainData(meterData);
+  let sum = 0;
+  for (const value of meterData) sum += value * value;
+  return Math.min(1, Math.sqrt(sum / meterData.length) / 0.12);
+}
 const sustaining = new Set<BowlId>();
 let masterLevel = 0.72;
 let waterMix = 0.62;
@@ -314,11 +331,19 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
   const now = audio.currentTime + Math.max(0, delaySec);
   stopVoice(id, 0.05, delaySec > 0 ? now : undefined);
   const dest = audio.createGain();
-  dest.gain.setValueAtTime(0.6, now);
+  // Se un'altra campana sta ancora vibrando, il nuovo colpo entra più leggero e non la copre.
+  const ringing = [...voices.values()].some((voice) => now - voice.startsAt < 8);
+  dest.gain.setValueAtTime(ringing ? 0.36 : 0.6, now);
   const pan = audio.createStereoPanner();
   pan.pan.value = Math.cos(spot) * 0.4;
   dest.connect(pan);
   pan.connect(output);
+  if (!meter || meter.context !== audio) {
+    meter = audio.createAnalyser();
+    meter.fftSize = 1024;
+    meterData = new Float32Array(meter.fftSize);
+  }
+  pan.connect(meter);
   const bright = 0.5 + 0.5 * Math.cos(spot - 0.9);
   const hold = sustaining.has(id);
   const oscs: OscillatorNode[] = [];

@@ -72,6 +72,8 @@ const CARD_BOWLS = CARD_IDS.map((id) =>
 export function Temple() {
   const [tab, setTab] = useState<"campane" | "percorsi" | "brani" | "impostazioni">("campane");
   const thumbs = useBowlThumbs();
+  const [strikeRequest, setStrikeRequest] = useState(0);
+  const [filled, setFilled] = useState(false);
   const [droneKind, setDroneKind] = useState<DroneKind>("nessuno");
   const [sleep, setSleep] = useState(false);
   const [dimmed, setDimmed] = useState(false);
@@ -85,8 +87,8 @@ export function Temple() {
   }, [mallet]);
   const [hitsToday, setHitsToday] = useState(0);
   const [view, setView] = useState<"campana" | "pad">("pad");
-  const [pitch, setPitch] = useState<"profondo" | "grave" | "telefono" | "432">("grave");
-  const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : pitch === "telefono" ? 0.7 : 1;
+  const [pitch, setPitch] = useState<"profondo" | "grave" | "telefono" | "432" | "note">("grave");
+  const pitchScale = pitch === "profondo" ? 0.42 : pitch === "grave" ? 0.5 : pitch === "telefono" ? 0.7 : pitch === "note" ? 0 : 1;
   const shownHz = (item: (typeof BOWLS)[number]) => Math.round(bowlFrequency(item, pitchScale));
   useEffect(() => {
     setPitchScale(pitchScale);
@@ -156,7 +158,7 @@ export function Temple() {
         tono?: unknown;
         battente?: unknown;
       };
-      if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "telefono" || prefs.tono === "432") setPitch(prefs.tono);
+      if (prefs.tono === "profondo" || prefs.tono === "grave" || prefs.tono === "telefono" || prefs.tono === "432" || prefs.tono === "note") setPitch(prefs.tono);
       if (prefs.battente === "legno" || prefs.battente === "feltro" || prefs.battente === "morbido") setMallet(prefs.battente);
       // "view" della vecchia interfaccia non nascondeva il battente: si ignora.
       if (prefs.vista === "campana" || prefs.vista === "pad") setView(prefs.vista);
@@ -604,6 +606,8 @@ export function Temple() {
                 hits={hits}
                 mallet={view === "pad"}
                 malletKind={mallet}
+                request={strikeRequest}
+                water={filled}
                 angleRef={strikeAngle}
                 onStrike={(level, part) => play(selected, level, part)}
                 onRubStart={() => {
@@ -629,7 +633,11 @@ export function Temple() {
                   aria-pressed={selected === item.id}
                   aria-keyshortcuts={KEY_MAP[index]}
                   aria-label={`${item.name}, ${shownHz(item)} hertz`}
-                  onClick={() => play(item.id, 0.8)}
+                  onClick={() => {
+                    setSelected(item.id);
+                    void unlock();
+                    setStrikeRequest((n) => n + 1);
+                  }}
                 >
                   {thumbs[index] && <img src={thumbs[index]} alt="" draggable={false} />}
                   <span>{item.name}</span>
@@ -643,6 +651,9 @@ export function Temple() {
                 <button type="button" aria-pressed={holding} className={holding ? "is-on" : ""} onClick={toggleHold}>{holding ? "Rilascia" : "Tieni"}</button>
               )}
               <button type="button" onClick={hush}>Silenzio</button>
+              <button type="button" aria-pressed={filled} className={filled ? "is-on" : ""} onClick={() => setFilled((on) => !on)}>
+                {filled ? "Svuota" : "Riempi"}
+              </button>
               <button type="button" aria-pressed={ambient === "acqua"} className={ambient === "acqua" ? "is-on" : ""} onClick={() => chooseAmbient(ambient === "acqua" ? "nessuno" : "acqua")}>Acqua</button>
             </div>
           </div>
@@ -704,8 +715,9 @@ export function Temple() {
                 { id: "grave", label: "Grave" },
                 { id: "telefono", label: "Telefono" },
                 { id: "432", label: "432 Hz" },
+                { id: "note", label: "Sette note" },
               ],
-              (id) => setPitch(id as "profondo" | "grave" | "telefono" | "432"),
+              (id) => setPitch(id as "profondo" | "grave" | "telefono" | "432" | "note"),
             )}
             {chips("Ambiente", ambient, AMBIENTS, (id) => chooseAmbient(id as AmbientKind))}
             {chips(

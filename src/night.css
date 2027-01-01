@@ -16,7 +16,7 @@ html, body { background: #000; }
 .n-app .n-thumb { flex: 0 0 82px; height: 82px; padding: 8px 4px 6px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 11px; }
 .n-thumb img { width: 100%; height: 48px; object-fit: contain; }
 .n-thumb.is-ringing { background: #2a2013; }
-.n-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.n-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .n-track { height: 3px; background: #ffffff14; }
 .n-track span { display: block; height: 100%; background: var(--g); }
 .n-box { max-width: 640px; margin: auto; }
