@@ -113,7 +113,10 @@ export type BowlId = (typeof BOWLS)[number]["id"];
 
 export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
   if (scale === 0) return SEVEN_NOTES[bowl.id];
-  return bowl.id === "naga" && scale === 0.5 ? 305 : bowl.hz * scale;
+  if (bowl.id === "naga" && scale === 0.5) return 305;
+  // Lingam: alle tonalità gravi scendeva sotto i 150 Hz e suonava cupa e di legno; la si alza di una terza (5:4).
+  if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * 1.25;
+  return bowl.hz * scale;
 }
 
 // Colpo "feltro morbido": attacco breve, coda lunga, pochi parziali con battimento.
@@ -370,7 +373,7 @@ export function strike(id: BowlId, velocity = 1, delaySec = 0, spot = 0.5, part:
   noise.start(now);
   noise.stop(now + 0.09);
 
-  for (const [index, mode] of SOFT_STRIKE.entries()) {
+  for (const [index, mode] of (bowl.id === "lingam" ? bowl.modes.slice(0, 3) : SOFT_STRIKE).entries()) {
     const tones = [
       { offset: 0, share: 0.6 },
       { offset: mode.beatHz ?? 0, share: 0.4 },
