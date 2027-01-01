@@ -129,6 +129,8 @@ export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
   }
   // Telefono: Jambati a 151 Hz si perde negli altoparlanti piccoli; a 201,6 Hz sta in quinta con Thadobati (302,4) e in terza con Lingam (252).
   if (scale === 0.7 && bowl.id === "jambati") return 201.6;
+  // Telefono: Naga a 252 Hz coinciderebbe con la Lingam (252). A 336 Hz sta in sesta con Jambati (201,6) e in quarta con Lingam (252).
+  if (scale === 0.7 && bowl.id === "naga") return 336;
   if (bowl.id === "ultabati" && scale < 1) return Math.max(bowl.hz * scale, 150);
   if (bowl.id === "lingam" && scale < 1) return bowl.hz * scale * (scale <= 0.5 ? 5 / 3 : 1.25);
   return bowl.hz * scale;
@@ -137,8 +139,8 @@ export function bowlFrequency(bowl: (typeof BOWLS)[number], scale: number) {
 // Colpo "feltro morbido": attacco breve, coda lunga, pochi parziali con battimento.
 const SOFT_STRIKE: BowlMode[] = [
   { ratio: 1, gain: 0.5, decay: 20, beatHz: 0.6 },
-  { ratio: 2.71, gain: 0.72, decay: 12, beatHz: 0.9 },
-  { ratio: 3.9, gain: 0.12, decay: 4, beatHz: 1.3 },
+  { ratio: 2.96, gain: 0.07, decay: 12, beatHz: 0.9 },
+  { ratio: 5.02, gain: 0.1, decay: 4, beatHz: 1.3 },
 ];
 export const STRIKE_SECONDS = 20;
 
@@ -268,7 +270,7 @@ function context(): AudioContext {
     const delay = ctx.createDelay(0.08);
     delay.delayTime.value = 0.037;
     const feedback = ctx.createGain();
-    feedback.gain.value = 0.28;
+    feedback.gain.value = 0.15;
     const damp = ctx.createBiquadFilter();
     damp.type = "lowpass";
     damp.frequency.value = 1800;
@@ -291,7 +293,12 @@ function context(): AudioContext {
     master.connect(room);
     room.connect(roomGain);
     roomGain.connect(comp);
-    master.connect(delay);
+    // Eco breve: sommato al suono diretto forma un filtro a pettine che spegne le note cadute tra i suoi minimi (es. 202 Hz).
+    // Con invio basso e poca retroazione l'effetto resta sotto 3 dB su tutte le note.
+    const echoSend = ctx.createGain();
+    echoSend.gain.value = 0.3;
+    master.connect(echoSend);
+    echoSend.connect(delay);
     delay.connect(damp);
     damp.connect(feedback);
     feedback.connect(delay);
