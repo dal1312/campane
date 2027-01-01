@@ -344,8 +344,9 @@ export function Stage3D(props: {
     let seenRequest = live.current.request;
     const built = new Map();
     // acqua limpida, solo su richiesta: disco largo quanto l'interno alla quota del pelo libero
-    const waterMaterial = new THREE.MeshPhysicalMaterial({ color: "#ffffff", vertexColors: true, metalness: 0.1, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, transparent: true, opacity: 0.68, depthWrite: false });
-    const deepColor = new THREE.Color("#1d4a63");
+    // acqua limpida e leggera: un velo appena azzurro, più i riflessi sommati sopra (senza passaggi grafici extra)
+    const waterMaterial = new THREE.MeshBasicMaterial({ color: "#5fb4c8", transparent: true, opacity: 0.16, depthWrite: false });
+    const glintMaterial = new THREE.MeshStandardMaterial({ color: "#000000", metalness: 0, roughness: 0.04, envMapIntensity: 5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     let water = null, waterRest = null, waterRadius = 1, loud = 0;
     // gocce che saltano dai quattro ventri della vibrazione
     const DROPS = 140;
@@ -396,15 +397,13 @@ export function Stage3D(props: {
         }
       }
       waterRadius = radius;
-      const disc = new THREE.RingGeometry(0.001, radius * 0.995, 128, 40);
+      const disc = new THREE.RingGeometry(0.001, radius * 0.995, 160, 56);
       waterRest = disc.attributes.position.array.slice();
-      disc.setAttribute("color", new THREE.BufferAttribute(new Float32Array(disc.attributes.position.count * 3), 3));
-      const deep = new THREE.Color("#1d4a63"), paint = disc.attributes.color;
-      for (let v = 0; v < paint.count; v++) paint.setXYZ(v, deep.r, deep.g, deep.b);
       water = new THREE.Mesh(disc, waterMaterial);
       water.rotation.x = -Math.PI / 2;
       water.position.y = level * group.g.scale.y;
       water.scale.set(group.g.scale.x, group.g.scale.x, 1);
+      water.add(new THREE.Mesh(disc, glintMaterial));
       bowlG.add(water);
     }
     let gap = 0.06, swing = null, rubbing = false, speed = 0, lastMove = 0;
@@ -522,15 +521,12 @@ export function Stage3D(props: {
             const lobes = Math.cos(angle * 4) * r ** 3 * Math.sin(t * 23);
             const ripples = Math.sin(r * 34 - t * 17) * (1 - r * 0.5);
             const fine = Math.sin(r * 55 + angle * 8) * Math.sin(t * 31) * r * r;
-            const wave = loud * edge * (0.07 * lobes + 0.035 * Math.sin(r * 24 - t * 12) * (1 - r * 0.4) + 0.008 * ripples + 0.012 * fine);
+            // vibrazione fitta che nasce dalle pareti, dove il metallo si muove nei quattro ventri
+            const buzz = Math.sin(r * 52 - t * 38) * Math.abs(Math.cos(angle * 2)) * r ** 4 + Math.sin(angle * 28) * Math.sin(t * 44) * r ** 8;
+            const wave = 1.5 * loud * edge * (0.05 * lobes + 0.024 * Math.sin(r * 24 - t * 13) * (1 - r * 0.4) + 0.006 * ripples + 0.014 * buzz + 0.006 * fine);
             position.array[v * 3 + 2] = 0.002 * Math.sin(r * 12 - t * 2) + wave;
-            // creste chiare e cavi scuri: le onde si leggono anche senza riflessi
-            const crest = Math.max(-1, Math.min(1, wave * 28));
-            const foam = Math.max(0, crest) ** 2;
-            water.geometry.attributes.color.setXYZ(v, deepColor.r + foam * 0.55, deepColor.g + foam * 0.75 + crest * 0.02, deepColor.b + foam * 0.8 + crest * 0.04);
           }
           position.needsUpdate = true;
-          water.geometry.attributes.color.needsUpdate = true;
           water.geometry.computeVertexNormals();
           splash(loud, Math.min(0.05, t - lastFrame));
         }
@@ -567,7 +563,7 @@ export function Stage3D(props: {
     };
     const pick = (e) => {
       aim(e);
-      const hit = ray.intersectObject(bowlG, true).find((x) => x.object !== water);
+      const hit = ray.intersectObject(bowlG, true).find((x) => x.object !== water && x.object.parent !== water);
       if (!hit) return null;
       return hit.point.y > H * 0.86 ? "bordo" : hit.point.y < H * 0.3 ? "fondo" : "pancia";
     };
@@ -690,6 +686,7 @@ export function Stage3D(props: {
 rd.setAnimationLoop(null);
       water?.geometry.dispose();
       waterMaterial.dispose();
+      glintMaterial.dispose();
       dropGeo.dispose();
       drops.material.dispose();
       built.forEach((b) => b.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }));
