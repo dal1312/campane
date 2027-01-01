@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Stage3D, useBowlThumbs, type StrikePart } from "@/components/stage-3d";
+import { Stage3D, useBowlThumbs, useGroupArt, type StrikePart } from "@/components/stage-3d";
 import "@/night.css";
 import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
 import { runProgram } from "@/lib/program-scheduler";
@@ -49,10 +49,21 @@ const PATHS: { id: PathId; title: string; detail: string }[] = [
   { id: "parametrica", title: "Componi", detail: "Una sequenza locale, ripetibile" },
 ];
 const DEFAULT_BOWLS: BowlId[] = BOWLS.map((b) => b.id);
+function mainBowls(events: { id: BowlId }[]): BowlId[] {
+  const count = new Map<BowlId, number>();
+  for (const event of events) count.set(event.id, (count.get(event.id) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+}
 function formatRemaining(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, "0")}`;
 }
+const CARD_IDS: PathId[] = [...PATHS, ...SONGS].map((item) => item.id);
+const CARD_BOWLS = CARD_IDS.map((id) =>
+  mainBowls(
+    isSong(id) ? makeSong(id).events : makeComposition({ path: id, minutes: 10, density: 0.5, interval: 9000, bowls: DEFAULT_BOWLS }),
+  ),
+);
 export function Temple() {
   const [tab, setTab] = useState<"campane" | "percorsi" | "brani" | "impostazioni">("campane");
   const thumbs = useBowlThumbs();
@@ -211,11 +222,11 @@ export function Temple() {
     const minutes = DURATIONS.find((item) => item.id === duration)?.minutes ?? 0;
     if (minutes) setEndsAt(start + minutes * 60_000);
   }
-  function buildProgram(endlessMode: boolean, minutes: number) {
-    const base = { path, density: density / 100, interval, bowls: usedBowls };
+  function buildProgram(endlessMode: boolean, minutes: number, id: PathId = path) {
+    const base = { path: id, density: density / 100, interval, bowls: usedBowls };
     if (endlessMode) return { events: makeEndless(base), totalMs: Infinity };
-    if (isSong(path)) {
-      const song = makeSong(path);
+    if (isSong(id)) {
+      const song = makeSong(id);
       return { events: song.events, totalMs: song.durationMs };
     }
     const length = minutes || 10;
@@ -342,12 +353,12 @@ export function Temple() {
   }
   const endless = duration === "continuo";
   const selectedMinutes = DURATIONS.find((item) => item.id === duration)?.minutes ?? 0;
-  function startPath() {
+  function startPath(id: PathId) {
     hush();
+    setPath(id);
     void unlock();
     setDone(false);
     setProgramStarted(true);
-    setTab("campane");
     const start = Date.now();
     setStartedAt(start);
     setPausedAt(null);
@@ -357,10 +368,10 @@ export function Temple() {
     } catch {
       /* Percorso disponibile anche senza ambiente Web Audio. */
     }
-    const program = buildProgram(endless, selectedMinutes);
+    const program = buildProgram(endless, selectedMinutes, id);
     if (Number.isFinite(program.totalMs)) setEndsAt(start + program.totalMs);
     else setEndsAt(null);
-    if (!endless && !isSong(path) && !selectedMinutes) {
+    if (!endless && !isSong(id) && !selectedMinutes) {
       setDuration("10");
     }
     programEvents.current = program.events;
@@ -466,6 +477,7 @@ export function Temple() {
     [path, selectedMinutes, density, interval, usedBowls],
   );
 
+  const cardArt = useGroupArt(CARD_BOWLS);
   const chips = (label: string, value: string, options: readonly { id: string; label: string }[], onChange: (id: string) => void) => (
     <section>
       <h2>{label}</h2>
@@ -478,17 +490,38 @@ export function Temple() {
       </div>
     </section>
   );
-  const card = (id: PathId, title: string, detail: string, index: number) => (
-    <button key={id} type="button" aria-pressed={path === id} className={path === id ? "n-card is-on" : "n-card"} disabled={programStarted} onClick={() => setPath(id)}>
-      <i style={{ "--hue": (index * 47 + 25) % 360 } as CSSProperties} />
-      <span>
-        <b>{title}</b>
-        <small>{detail}</small>
-      </span>
-    </button>
-  );
+  const playing = programStarted && pausedAt === null;
+  const playingTitle = [...PATHS, ...SONGS].find((item) => item.id === path)?.title ?? "";
+  const card = (id: PathId, name: string, detail: string) => {
+    const current = programStarted && path === id;
+    const active = current && playing;
+    const image = cardArt[CARD_IDS.indexOf(id)];
+    return (
+      <div key={id} className={`n-card${path === id ? " is-on" : ""}${active ? " is-playing" : ""}`}>
+        <button type="button" className="n-card-body" aria-pressed={path === id} disabled={programStarted} onClick={() => setPath(id)}>
+          <span className="n-art">{image && <img src={image} alt="" draggable={false} />}</span>
+          <span className="n-card-text">
+            <b>{name}</b>
+            <small>{detail}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="n-go"
+          aria-label={`${active ? "Pausa" : current ? "Riprendi" : "Avvia"} ${name}`}
+          style={{ "--p": `${current ? progress : 0}%` } as CSSProperties}
+          onClick={() => (current ? togglePause() : startPath(id))}
+        >
+          <span>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d={active ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z"} />
+            </svg>
+          </span>
+        </button>
+      </div>
+    );
+  };
   const time = remaining !== null ? formatRemaining(pausedAt ? endsAt! - pausedAt : remaining) : null;
-  const startLabel = isSong(path) ? "Suona brano" : "Avvia percorso";
 
   return (
     <main className="n-app">
@@ -560,8 +593,8 @@ export function Temple() {
             <h1>{tab === "percorsi" ? "Percorsi" : "Brani"}</h1>
             <p>{tab === "percorsi" ? "Sequenze che si compongono mentre ascolti" : "Brani pronti"}</p>
             {tab === "percorsi"
-              ? PATHS.map((item, i) => card(item.id, item.title, item.detail, i))
-              : SONGS.map((item, i) => card(item.id, item.title, `${item.detail} · ${Math.round(makeSong(item.id).durationMs / 60_000)} min`, i + 2))}
+              ? PATHS.map((item) => card(item.id, item.title, item.detail))
+              : SONGS.map((item) => card(item.id, item.title, `${item.detail} · ${Math.round(makeSong(item.id).durationMs / 60_000)} min`))}
             {tab === "percorsi" && path === "parametrica" && (
               <section className="n-compose">
                 <label>
@@ -596,9 +629,6 @@ export function Temple() {
                 <p>{composition.length} suoni: stessi parametri, stessa sequenza.</p>
               </section>
             )}
-            <button type="button" className="n-start" onClick={programStarted ? hush : startPath}>
-              {programStarted ? "Ferma" : startLabel}
-            </button>
           </div>
         )}
 
@@ -634,6 +664,16 @@ export function Temple() {
           </div>
         )}
       </div>
+      {programStarted && tab !== "campane" && (
+        <div className="n-mini" role="group" aria-label="In ascolto">
+          <button type="button" className="n-mini-name" onClick={() => setTab("campane")}>
+            <b>{playingTitle}</b>
+            <small>{pausedAt ? "In pausa" : "In ascolto"}{time ? ` · ${time}` : ""}</small>
+          </button>
+          <button type="button" aria-label={pausedAt ? "Riprendi" : "Pausa"} onClick={togglePause}>{pausedAt ? "▶" : "❚❚"}</button>
+          <button type="button" aria-label="Ferma" onClick={hush}>■</button>
+        </div>
+      )}
       <nav className="n-tabs" aria-label="Sezioni">
         {(["campane", "percorsi", "brani", "impostazioni"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={tab === id} className={tab === id ? "is-on" : ""} onClick={() => setTab(id)}>

@@ -201,6 +201,57 @@ export function useBowlThumbs() {
   return list;
 }
 
+const art = new Map<string, string>();
+/** Illustrazioni delle schede: le campane di ogni percorso o brano, rese insieme. */
+export function useGroupArt(groups: BowlId[][]) {
+  const key = groups.map((group) => group.join("+")).join("|");
+  const [, setReady] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const render = async () => {
+      const missing = [...new Set(key.split("|"))].filter((id) => id && !art.has(id));
+      if (!missing.length) return;
+      try {
+        const canvas = document.createElement("canvas");
+        const { rd, sc, cam, bowlG, mallet, build } = createScene(canvas);
+        rd.setPixelRatio(1);
+        rd.setSize(320, 260, false);
+        mallet.visible = false;
+        BOWLS.forEach((_, i) => build(i));
+        await Promise.all(pending);
+        // davanti al centro la prima, le altre due più indietro ai lati
+        const spots = [[0, 0.45, 1], [-1.05, -0.55, 0.86], [1.1, -0.6, 0.8]];
+        for (const id of missing) {
+          bowlG.clear();
+          id.split("+").forEach((bowlId, n) => {
+            const b = build(BOWLS.findIndex((item) => item.id === bowlId));
+            const [x, z, s] = spots[n];
+            b.g.position.set(x, 0, z);
+            b.g.scale.multiplyScalar(s);
+            bowlG.add(b.g);
+          });
+          cam.aspect = 320 / 260;
+          cam.position.set(0, 3.1, 5.9);
+          cam.lookAt(0, 0.35, 0);
+          cam.updateProjectionMatrix();
+          rd.render(sc, cam);
+          art.set(id, canvas.toDataURL());
+        }
+        rd.dispose();
+        rd.forceContextLoss();
+      } catch {
+        /* senza 3D le schede restano senza illustrazione */
+      }
+      if (active) setReady((n) => n + 1);
+    };
+    void render();
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return groups.map((group) => art.get(group.join("+")));
+}
+
 export function Stage3D(props: {
   bowl: BowlId;
   hits: number;
