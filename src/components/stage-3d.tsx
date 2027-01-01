@@ -130,8 +130,8 @@ function touchForce(e) {
 }
 
 function createScene(canvas) {
-const rd = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-rd.setPixelRatio(Math.min(devicePixelRatio, 2));
+const rd = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+rd.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 rd.toneMapping = THREE.ACESFilmicToneMapping;
 rd.toneMappingExposure = 1.25;
 const sc = new THREE.Scene();
@@ -955,7 +955,7 @@ export function TableScene(props: {
     const layout = () => {
       w = Math.max(1, box.clientWidth);
       hgt = Math.max(1, box.clientHeight);
-      rd.setPixelRatio(Math.min(devicePixelRatio, 2));
+      rd.setPixelRatio(Math.min(devicePixelRatio, 1.5));
       rd.setSize(w, hgt, false);
       cam.aspect = w / hgt;
       rows = cam.aspect >= 0.85 ? [[0, 1, 2, 6], [3, 4, 5]] : [[0, 1, 2], [3, 4, 5], [6]];
