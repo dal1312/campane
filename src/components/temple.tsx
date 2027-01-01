@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Stage3D, useBowlThumbs, useGroupArt, type StrikePart } from "@/components/stage-3d";
 import "@/night.css";
-import { addSession, clearDiary, readDiary, streak, type Session } from "@/lib/diary";
 import { asset } from "@/lib/asset";
 import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
 import { runProgram } from "@/lib/program-scheduler";
@@ -79,10 +78,6 @@ export function Temple() {
   const [droneKind, setDroneKind] = useState<DroneKind>("nessuno");
   const [sleep, setSleep] = useState(false);
   const [dimmed, setDimmed] = useState(false);
-  const [diary, setDiary] = useState<Session[]>([]);
-  useEffect(() => {
-    if (tab === "impostazioni") setDiary(readDiary());
-  }, [tab]);
   const [mallet, setMallet] = useState<MalletKind>("feltro");
   useEffect(() => {
     setMalletKind(mallet);
@@ -363,10 +358,6 @@ export function Temple() {
   }
   function logSession() {
     setDimmed(false);
-    if (startedAt === null) return;
-    const title = programStarted ? ([...PATHS, ...SONGS].find((item) => item.id === path)?.title ?? "Ascolto") : "Campane";
-    addSession((pausedAt ?? Date.now()) - startedAt, title);
-    setDiary(readDiary());
   }
   function hush() {
     logSession();
@@ -541,18 +532,46 @@ export function Temple() {
   );
 
   const cardArt = useGroupArt(CARD_BOWLS);
-  const chips = (label: string, value: string, options: readonly { id: string; label: string }[], onChange: (id: string) => void) => (
-    <section>
-      <h2>{label}</h2>
-      <div className="n-chips">
-        {options.map((item) => (
-          <button key={item.id} type="button" aria-pressed={value === item.id} className={value === item.id ? "is-on" : ""} onClick={() => onChange(item.id)}>
-            {item.label}
+  const [menu, setMenu] = useState<string | null>(null);
+  const chips = (label: string, value: string, options: readonly { id: string; label: string }[], onChange: (id: string) => void) => {
+    const open = menu === label;
+    const current = options.find((item) => item.id === value)?.label ?? "";
+    return (
+      <section className="n-sel" onKeyDown={(event) => event.key === "Escape" && setMenu(null)}>
+        <h2>{label}</h2>
+        <div className="n-drop">
+          <button type="button" className="n-dropbtn" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current}`} onClick={() => setMenu(open ? null : label)}>
+            {current}
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </button>
-        ))}
-      </div>
-    </section>
-  );
+          {open ? (
+            <>
+              <button type="button" className="n-scrim" aria-label="Chiudi il menu" tabIndex={-1} onClick={() => setMenu(null)} />
+              <div className="n-menu" role="listbox" aria-label={label}>
+                {options.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={value === item.id}
+                    className={value === item.id ? "is-on" : ""}
+                    onClick={() => {
+                      onChange(item.id);
+                      setMenu(null);
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+      </section>
+    );
+  };
   const playing = programStarted && pausedAt === null;
   const playingTitle = [...PATHS, ...SONGS].find((item) => item.id === path)?.title ?? "";
   const card = (id: PathId, name: string, detail: string) => {
@@ -753,7 +772,7 @@ export function Temple() {
                 (id) => chooseDrone(id as DroneKind),
               )}
             </details>
-            <details className="n-grp">
+            <details className="n-grp" open>
               <summary>Sessione e vista</summary>
               {chips("Durata", duration, DURATIONS, (id) => setDurationAndDeadline(id as DurationId))}
               {chips(
@@ -774,34 +793,6 @@ export function Temple() {
                 ],
                 (id) => setView(id as "campana" | "pad"),
               )}
-            </details>
-            <details className="n-grp">
-              <summary>Diario</summary>
-                <p>
-                  {diary.length
-                    ? `Sessioni: ${diary.length} · Minuti: ${diary.reduce((sum, item) => sum + item.minutes, 0)} · Giorni di fila: ${streak(diary)}`
-                    : "Le sessioni di almeno un minuto compaiono qui. Restano solo su questo dispositivo."}
-                </p>
-                {diary.slice(-5).reverse().map((item, index) => (
-                  <p key={index}>
-                    {new Date(`${item.day}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" })} · {item.title} · {item.minutes} min
-                  </p>
-                ))}
-                {diary.length > 0 && (
-                  <div className="n-chips">
-                    <button
-                      type="button"
-                      className="n-danger"
-                      onClick={() => {
-                        if (!window.confirm("Cancellare il diario?")) return;
-                        clearDiary();
-                        setDiary([]);
-                      }}
-                    >
-                      Cancella diario
-                    </button>
-                  </div>
-                )}
             </details>
             </div>
           </div>
