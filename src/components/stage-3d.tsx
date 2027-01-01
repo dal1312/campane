@@ -98,6 +98,15 @@ function interior(kind) {
 }
 
 /** Scena comune: campana, luci, riflessi. Usata per lo strumento e per le miniature. */
+/** Forza del tocco 0..1 se il dispositivo la dà: pressione vera, altrimenti area di contatto del dito; null se non disponibile. */
+function touchForce(e) {
+  if (e.pointerType === "mouse") return null;
+  if (e.pressure > 0 && e.pressure !== 0.5) return Math.min(1, 0.12 + 1.25 * e.pressure);
+  const a = Math.max(e.width || 0, e.height || 0);
+  if (a > 3) return Math.min(1, 0.12 + (0.88 * Math.max(0, a - 8)) / 34);
+  return null;
+}
+
 function createScene(canvas) {
 const rd = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 rd.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -207,9 +216,9 @@ function build(i){const {h,s,base,col,o}=SH[i],top=o[o.length-1][0];
  }
  g.scale.setScalar(s);return{g,h:h*s,r:top*s}}
 const mallet=new THREE.Group();sc.add(mallet);
-{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#d40000',roughness:.95,sheen:1,sheenColor:'#ff2a1c'}),brass=new THREE.MeshStandardMaterial({color:'#d8ad66',metalness:1,roughness:.2});
+{const wood=new THREE.MeshPhysicalMaterial({color:'#5a2d14',roughness:.62,clearcoat:.08}),felt=new THREE.MeshPhysicalMaterial({color:'#d40000',roughness:1,envMapIntensity:.2,sheen:.4,sheenColor:'#ff2a1c'}),brass=new THREE.MeshStandardMaterial({color:'#d8ad66',metalness:1,roughness:.2});
 const c=(r1,r2,l,mat,y)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,l,40),mat);m.position.y=y;mallet.add(m);return m};
-c(.085,.085,.7,felt,-.05);{const grain=document.createElement('canvas');grain.width=128;grain.height=512;const gg=grain.getContext('2d');gg.fillStyle='#5b2c14';gg.fillRect(0,0,128,512);for(let i=0;i<220;i++){const x=Math.random()*128,w=.6+Math.random()*2.4;gg.fillStyle=Math.random()>.5?'rgba(255,190,130,.10)':'rgba(25,8,0,.22)';gg.fillRect(x,0,w,512)}for(let i=0;i<40;i++){const x=Math.random()*128,y=Math.random()*512;gg.strokeStyle='rgba(20,6,0,.25)';gg.lineWidth=1;gg.beginPath();gg.ellipse(x,y,2+Math.random()*3,10+Math.random()*26,0,0,7);gg.stroke()}for(let i=0;i<44;i++){const x=Math.random()*128,y=Math.random()*512,r=6+Math.random()*22;const gr=gg.createRadialGradient(x,y,0,x,y,r);const pale=Math.random()>.45;gr.addColorStop(0,pale?'rgba(226,176,122,.6)':'rgba(16,6,0,.62)');gr.addColorStop(1,'rgba(0,0,0,0)');gg.fillStyle=gr;gg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<70;i++){const x=Math.random()*128,y=Math.random()*512,l=8+Math.random()*40;gg.strokeStyle=Math.random()>.5?'rgba(230,180,130,.35)':'rgba(10,3,0,.4)';gg.lineWidth=.6;gg.beginPath();gg.moveTo(x,y);gg.lineTo(x+(Math.random()-.5)*6,y+l);gg.stroke()}gg.fillStyle='rgba(12,5,0,.55)';gg.fillRect(0,470,128,42);const gt=new THREE.CanvasTexture(grain);gt.colorSpace=THREE.SRGBColorSpace;gt.wrapS=THREE.RepeatWrapping;gt.repeat.set(3,1);wood.map=gt;wood.color.set('#ffffff');wood.roughness=.66;wood.clearcoat=.06;wood.needsUpdate=true}{const fc=document.createElement('canvas');fc.width=fc.height=128;const fg=fc.getContext('2d');fg.fillStyle='#d2c6c6';fg.fillRect(0,0,128,128);for(let i=0;i<60;i++){const x=Math.random()*128,y=Math.random()*128,r=6+Math.random()*24;const gr=fg.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,Math.random()>.5?'rgba(60,30,30,.6)':'rgba(255,235,225,.5)');gr.addColorStop(1,'rgba(0,0,0,0)');fg.fillStyle=gr;fg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<220;i++){const x=Math.random()*128,y=Math.random()*128;fg.strokeStyle='rgba(30,10,10,.32)';fg.lineWidth=.7;fg.beginPath();fg.moveTo(x,y);fg.lineTo(x+(Math.random()-.5)*20,y+(Math.random()-.5)*4);fg.stroke()}const ft=new THREE.CanvasTexture(fc);ft.colorSpace=THREE.SRGBColorSpace;ft.wrapS=ft.wrapT=THREE.RepeatWrapping;felt.map=ft;felt.needsUpdate=true}
+c(.085,.085,.7,felt,-.05);{const grain=document.createElement('canvas');grain.width=128;grain.height=512;const gg=grain.getContext('2d');gg.fillStyle='#5b2c14';gg.fillRect(0,0,128,512);for(let i=0;i<220;i++){const x=Math.random()*128,w=.6+Math.random()*2.4;gg.fillStyle=Math.random()>.5?'rgba(255,190,130,.10)':'rgba(25,8,0,.22)';gg.fillRect(x,0,w,512)}for(let i=0;i<40;i++){const x=Math.random()*128,y=Math.random()*512;gg.strokeStyle='rgba(20,6,0,.25)';gg.lineWidth=1;gg.beginPath();gg.ellipse(x,y,2+Math.random()*3,10+Math.random()*26,0,0,7);gg.stroke()}for(let i=0;i<44;i++){const x=Math.random()*128,y=Math.random()*512,r=6+Math.random()*22;const gr=gg.createRadialGradient(x,y,0,x,y,r);const pale=Math.random()>.45;gr.addColorStop(0,pale?'rgba(226,176,122,.6)':'rgba(16,6,0,.62)');gr.addColorStop(1,'rgba(0,0,0,0)');gg.fillStyle=gr;gg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<70;i++){const x=Math.random()*128,y=Math.random()*512,l=8+Math.random()*40;gg.strokeStyle=Math.random()>.5?'rgba(230,180,130,.35)':'rgba(10,3,0,.4)';gg.lineWidth=.6;gg.beginPath();gg.moveTo(x,y);gg.lineTo(x+(Math.random()-.5)*6,y+l);gg.stroke()}gg.fillStyle='rgba(12,5,0,.55)';gg.fillRect(0,470,128,42);const gt=new THREE.CanvasTexture(grain);gt.colorSpace=THREE.SRGBColorSpace;gt.wrapS=THREE.RepeatWrapping;gt.repeat.set(3,1);wood.map=gt;wood.color.set('#ffffff');wood.roughness=.9;wood.clearcoat=0;wood.envMapIntensity=.25;wood.metalness=0;wood.needsUpdate=true}{const fc=document.createElement('canvas');fc.width=fc.height=128;const fg=fc.getContext('2d');fg.fillStyle='#d2c6c6';fg.fillRect(0,0,128,128);for(let i=0;i<60;i++){const x=Math.random()*128,y=Math.random()*128,r=6+Math.random()*24;const gr=fg.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,Math.random()>.5?'rgba(60,30,30,.6)':'rgba(255,235,225,.5)');gr.addColorStop(1,'rgba(0,0,0,0)');fg.fillStyle=gr;fg.fillRect(x-r,y-r,r*2,r*2)}for(let i=0;i<220;i++){const x=Math.random()*128,y=Math.random()*128;fg.strokeStyle='rgba(30,10,10,.32)';fg.lineWidth=.7;fg.beginPath();fg.moveTo(x,y);fg.lineTo(x+(Math.random()-.5)*20,y+(Math.random()-.5)*4);fg.stroke()}const ft=new THREE.CanvasTexture(fc);ft.colorSpace=THREE.SRGBColorSpace;ft.wrapS=ft.wrapT=THREE.RepeatWrapping;felt.map=ft;felt.needsUpdate=true}
 const prof=[[.078,.3],[.082,.33],[.07,.35],[.086,.38],[.088,.405],[.074,.425],[.087,.445],[.085,.47],[.07,.5],[.066,.53],[.071,.58],[.072,1.02],[.07,1.05],[.058,1.065],[0,1.065]].map(q=>new THREE.Vector2(q[0],q[1]));
 const handle=new THREE.Mesh(new THREE.LatheGeometry(prof,56),wood);mallet.add(handle);
 const ringAt=(y,r)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,.008,10,48),brass);m.rotation.x=Math.PI/2;m.position.y=y;mallet.add(m)};
@@ -484,11 +493,12 @@ export function Stage3D(props: {
     }
     // la testa del battente cambia materiale: legno lucido, feltro rosso, lana chiara
     function dressMallet(kind) {
-      const look = { legno: ["#7a4420", 0.28], feltro: ["#d40000", 0.95], morbido: ["#d8cdb8", 1] }[kind];
+      const look = { legno: ["#7a4420", 0.85], feltro: ["#d40000", 0.95], morbido: ["#d8cdb8", 1] }[kind];
       const material = mallet.children[0].material;
       material.color.set(look[0]);
       material.roughness = look[1];
-      material.sheen = kind === "legno" ? 0 : 1;
+      material.sheen = kind === "legno" ? 0 : 0.4;
+      material.envMapIntensity = 0.2;
       material.sheenColor.set(kind === "morbido" ? "#fff6e6" : kind === "feltro" ? "#ff2a1c" : "#d06050");
       mallet.children[0].scale.set(kind === "morbido" ? 1.3 : 1, 1, kind === "morbido" ? 1.3 : 1);
       dressed = kind;
@@ -640,9 +650,10 @@ export function Stage3D(props: {
       return hit.point.y > H * 0.86 ? "bordo" : hit.point.y < H * 0.3 ? "fondo" : "pancia";
     };
     // forza del colpo: la pressione vera se il dispositivo la dà, altrimenti il punto toccato (bordo forte, fianco basso piano)
-    let lastHeight = 0.7, hitLevel = 0.75;
+    let lastHeight = 0.7, hitLevel = 0.75, peak = 0;
     const levelFor = (e) => {
-      if (e.pointerType !== "mouse" && e.pressure > 0 && e.pressure !== 0.5) return 0.2 + 0.8 * e.pressure;
+      const f = Math.max(touchForce(e) ?? 0, peak);
+      if (f > 0) return Math.max(0.15, f);
       const k = Math.min(1, Math.max(0, (lastHeight - 0.2) / 0.7));
       return 0.28 + 0.72 * k;
     };
@@ -675,6 +686,7 @@ export function Stage3D(props: {
       moved = 0;
       if (found) {
         part = found;
+        peak = 0;
         hitLevel = levelFor(e);
         mode = "bowl";
         live.current.angleRef.current = angleAt(e);
@@ -689,6 +701,7 @@ export function Stage3D(props: {
     const move = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, e);
+      if (mode === "bowl") peak = Math.max(peak, touchForce(e) ?? 0);
       if (mode === "zoom") {
         if (pts.size < 2) return;
         const d = distance();
@@ -723,6 +736,8 @@ export function Stage3D(props: {
       if (!pts.delete(e.pointerId)) return;
       window.clearTimeout(dampTimer);
       if (mode === "bowl") {
+        peak = Math.max(peak, touchForce(e) ?? 0);
+        if (e.type === "pointerup") hitLevel = levelFor(e);
         if (rubbing) stopRubbing();
         else if (e.type === "pointerup") {
           const level = hitLevel;
@@ -1049,10 +1064,8 @@ export function TableScene(props: {
       if (!best) return null;
       const local = best.item.wrap.worldToLocal(best.hit.point.clone());
       const height = Math.min(1, Math.max(0, (local.y - 0) / best.item.h));
-      const level =
-        e.pointerType !== "mouse" && e.pressure > 0 && e.pressure !== 0.5
-          ? 0.2 + 0.8 * e.pressure
-          : 0.28 + 0.72 * Math.min(1, Math.max(0, (height - 0.2) / 0.7));
+      const force = touchForce(e);
+      const level = force != null ? Math.max(0.15, force) : 0.28 + 0.72 * Math.min(1, Math.max(0, (height - 0.2) / 0.7));
       return { id: best.item.id, level, angle: Math.atan2(local.z, local.x) };
     };
     let dragging = false, lastId = null;
