@@ -322,6 +322,8 @@ export function Stage3D(props: {
   onDamp: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // senza 3D (memoria scarsa, grafica disattivata, contesto perso) resta la foto della campana
+  const [flat, setFlat] = useState(false);
   const live = useRef(props);
   live.current = props;
 
@@ -332,6 +334,7 @@ export function Stage3D(props: {
     try {
       three = createScene(cv);
     } catch {
+      setFlat(true);
       return;
     }
     const { rd, sc, cam, bowlG, mallet, build } = three;
@@ -651,6 +654,13 @@ export function Stage3D(props: {
       zoom = clamp(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
       size = "";
     };
+    const lost = (e) => {
+      e.preventDefault();
+      setFlat(true);
+    };
+    const restored = () => setFlat(false);
+    cv.addEventListener("webglcontextlost", lost);
+    cv.addEventListener("webglcontextrestored", restored);
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     cv.addEventListener("pointerup", up);
@@ -659,6 +669,8 @@ export function Stage3D(props: {
     return () => {
       window.clearTimeout(dampTimer);
       stopRubbing();
+      cv.removeEventListener("webglcontextlost", lost);
+      cv.removeEventListener("webglcontextrestored", restored);
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointermove", move);
       cv.removeEventListener("pointerup", up);
@@ -674,5 +686,14 @@ rd.setAnimationLoop(null);
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="n-canvas" role="img" aria-label="Campana: tocca per suonare, scorri per farla cantare, tieni fermo per smorzare" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="n-canvas" hidden={flat} role="img" aria-label="Campana: tocca per suonare, scorri per farla cantare, tieni fermo per smorzare" />
+      {flat && (
+        <button type="button" className="n-flat" aria-label="Suona la campana" onClick={() => props.onStrike(0.8, "pancia")}>
+          <img src={asset(`/bowls/${props.bowl}.png`)} alt="" />
+        </button>
+      )}
+    </>
+  );
 }

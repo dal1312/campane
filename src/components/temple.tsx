@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Stage3D, useBowlThumbs, useGroupArt, type StrikePart } from "@/components/stage-3d";
 import "@/night.css";
 import { addSession, clearDiary, readDiary, streak, type Session } from "@/lib/diary";
+import { asset } from "@/lib/asset";
 import { useMediaSession, useWakeLock } from "@/lib/keep-awake";
 import { runProgram } from "@/lib/program-scheduler";
 import {
@@ -639,7 +640,7 @@ export function Temple() {
                     setStrikeRequest((n) => n + 1);
                   }}
                 >
-                  {thumbs[index] && <img src={thumbs[index]} alt="" draggable={false} />}
+                  <img src={thumbs[index] ?? asset(`/bowls/${item.id}.png`)} alt="" draggable={false} />
                   <span>{item.name}</span>
                 </button>
               ))}
